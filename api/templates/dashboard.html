@@ -392,6 +392,41 @@
         .tag-MEDIUM { background: var(--amber); color: #000; }
         .tag-LOW { background: var(--green); color: #fff; }
 
+        .cat-summary-bar {
+            display: flex;
+            justify-content: space-between;
+            gap: 6px;
+            margin-bottom: 10px;
+            padding: 6px 10px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .cat-pill-summary {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            color: var(--text-muted);
+        }
+        .cat-pill-summary strong { color: #fff; font-size: 13px; }
+
+        .tag-cat {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            margin-left: 6px;
+            vertical-align: middle;
+        }
+        .cat-HOMME { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); }
+        .cat-FEMME { background: rgba(244, 114, 182, 0.2); color: #f472b6; border: 1px solid rgba(244, 114, 182, 0.4); }
+        .cat-ENFANT { background: rgba(245, 158, 11, 0.28); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.65); }
+        .cat-INCONNU { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
+
         /* Control Panel Bottom */
         .controls-bar {
             background: rgba(10, 15, 26, 0.95);
@@ -575,6 +610,12 @@
                 <span id="activePedCountBadge" style="color: var(--cyan);">0</span>
             </div>
 
+            <div class="cat-summary-bar">
+                <span class="cat-pill-summary">👨 <strong id="countHomme">0</strong></span>
+                <span class="cat-pill-summary">👩 <strong id="countFemme">0</strong></span>
+                <span class="cat-pill-summary">🧒 <strong id="countEnfant">0</strong></span>
+            </div>
+
             <div class="ped-list" id="pedestriansList">
                 <div style="text-align: center; color: var(--text-muted); padding: 30px 10px;">
                     Aucun piéton détecté sur la trajectoire
@@ -631,6 +672,13 @@
             <label style="font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
                 <input type="checkbox" id="loopCheck" checked>
                 <span>Boucler vidéo</span>
+            </label>
+        </div>
+
+        <div class="control-group">
+            <label style="font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Classification Stage-2 Homme / Femme / Enfant via TinyCLIP">
+                <input type="checkbox" id="attrCheck" checked>
+                <span>Classifier H/F/Enfant</span>
             </label>
         </div>
 
@@ -726,6 +774,7 @@
             const model = document.getElementById('modelSelect').value;
             const confidence = parseFloat(document.getElementById('confRange').value);
             const loopVideo = document.getElementById('loopCheck').checked;
+            const enableAttributes = document.getElementById('attrCheck').checked;
 
             startBtn.disabled = true;
             startBtn.style.opacity = '0.7';
@@ -734,7 +783,9 @@
             const banner = document.getElementById('fcwBanner');
             const bannerText = document.getElementById('fcwText');
             banner.className = 'fcw-banner caution';
-            bannerText.textContent = '⏳ CHARGEMENT DES MODÈLES IA (YOLO + MIDAS)...';
+            bannerText.textContent = enableAttributes
+                ? '⏳ CHARGEMENT DES MODÈLES IA (YOLO + TINYCLIP + MIDAS)...'
+                : '⏳ CHARGEMENT DES MODÈLES IA (YOLO + MIDAS)...';
 
             try {
                 const res = await fetch('/api/pipeline/start', {
@@ -747,7 +798,8 @@
                         imgsz: 640,
                         frame_skip: 1,
                         night_mode: "auto",
-                        loop_video: loopVideo
+                        loop_video: loopVideo,
+                        enable_attributes: enableAttributes
                     })
                 });
                 const data = await res.json();
@@ -757,6 +809,7 @@
                     banner.className = 'fcw-banner';
                     bannerText.textContent = '🟢 SYSTÈME ADAS ACTIF — ROUTE DÉGAGÉE';
                     document.getElementById('activeModelTag').textContent = model.includes('v2') ? 'YOLOv11s Joint' : 'YOLOv8s';
+                    document.getElementById('statEngine').textContent = enableAttributes ? 'YOLOv11 + TinyCLIP + MiDaS' : 'YOLOv11 + MiDaS';
                     // Reload video feed img
                     document.getElementById('videoFeed').src = '/video_feed?t=' + Date.now();
                 } else {
@@ -784,6 +837,9 @@
             document.getElementById('fcwText').textContent = 'SYSTÈME EN ATTENTE — SÉLECTIONNEZ UNE SOURCE';
             document.getElementById('hudPedCount').textContent = '0';
             document.getElementById('activePedCountBadge').textContent = '0';
+            document.getElementById('countHomme').textContent = '0';
+            document.getElementById('countFemme').textContent = '0';
+            document.getElementById('countEnfant').textContent = '0';
             document.getElementById('ttcValue').textContent = 'SAFE';
             document.getElementById('ttcValue').className = 'ttc-val';
             document.getElementById('pedestriansList').innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 30px 10px;">Session arrêtée — En attente</div>';
@@ -940,20 +996,36 @@
             // Render Radar
             drawRadar(data.pedestrians);
 
+            // Category counts summary
+            const counts = data.category_counts || {};
+            document.getElementById('countHomme').textContent = counts.HOMME || 0;
+            document.getElementById('countFemme').textContent = counts.FEMME || 0;
+            document.getElementById('countEnfant').textContent = counts.ENFANT || 0;
+
             // Render Pedestrians Cards
             const pedList = document.getElementById('pedestriansList');
             if (!data.pedestrians || data.pedestrians.length === 0) {
                 pedList.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 30px 10px;">Aucun piéton détecté sur la trajectoire</div>';
             } else {
+                const catIcons = {
+                    'HOMME': '👨 HOMME',
+                    'FEMME': '👩 FEMME',
+                    'ENFANT': '🧒 ENFANT',
+                    'INCONNU': '🚶 PIÉTON'
+                };
                 pedList.innerHTML = '';
                 data.pedestrians.forEach(p => {
+                    const cat = p.category || 'INCONNU';
+                    const catLabel = catIcons[cat] || '🚶 PIÉTON';
+                    const heightInfo = p.expected_height_m ? `H: ${p.expected_height_m.toFixed(2)}m` : '';
                     const card = document.createElement('div');
                     card.className = `ped-card risk-${p.risk_level}`;
                     card.innerHTML = `
                         <div>
                             <strong>Piéton #${p.track_id}</strong>
+                            <span class="tag-cat cat-${cat}">${catLabel}</span>
                             <div style="font-size: 11px; color: var(--text-muted);">
-                                Dist: ${p.distance_m ? p.distance_m + 'm' : '--'} | TTC: ${p.ttc_s ? p.ttc_s + 's' : '--'}
+                                Dist: ${p.distance_m ? p.distance_m + 'm' : '--'} | TTC: ${p.ttc_s ? p.ttc_s + 's' : '--'}${heightInfo ? ' | ' + heightInfo : ''}
                             </div>
                         </div>
                         <span class="tag-risk tag-${p.risk_level}">${p.risk_level} (${Math.round(p.risk_score * 100)}%)</span>

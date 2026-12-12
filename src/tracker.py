@@ -54,6 +54,9 @@ class TrackedPedestrian:
     track_age: int = 1
     last_seen_frame: int = 0
     first_seen_frame: int = 0
+    category: str = "INCONNU"
+    category_confidence: float = 0.0
+    expected_height_m: float = 1.70
     history: TrackHistory = field(default_factory=TrackHistory)
 
     @property

@@ -49,6 +49,7 @@ class PipelineStartRequest(BaseModel):
     frame_skip: int = Field(default=1, ge=1, le=10)
     night_mode: str = Field(default="auto")
     loop_video: bool = Field(default=True)
+    enable_attributes: bool = Field(default=True, description="Enable Stage-2 Homme/Femme/Enfant classifier")
 
 
 def create_app() -> FastAPI:
@@ -138,7 +139,8 @@ def create_app() -> FastAPI:
             imgsz=req.imgsz,
             frame_skip=req.frame_skip,
             night_mode=req.night_mode,
-            loop_video=req.loop_video
+            loop_video=req.loop_video,
+            enable_attributes=req.enable_attributes
         )
         if started:
             update_app_state(models_initialized=True, pipeline_status="running")

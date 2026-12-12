@@ -17,7 +17,7 @@ import numpy as np
 from enum import Enum
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from config.settings import RiskConfig, DangerZoneConfig
 from src.tracker import TrackedPedestrian
@@ -78,6 +78,11 @@ class RiskAssessment:
     # Explanations
     reason_codes: List[str] = field(default_factory=list)
 
+    # Semantic attribute classification (Stage 2)
+    pedestrian_category: str = "INCONNU"
+    category_confidence: float = 0.0
+    expected_height_m: float = 1.70
+
     # Metadata
     timestamp: str = ""
     frame_index: int = 0
@@ -95,6 +100,9 @@ class RiskAssessment:
             "distance_meters": round(self.distance_meters, 2) if self.distance_meters is not None else None,
             "intent_state": self.intent_state.value,
             "danger_zone_status": self.danger_zone_status.value,
+            "pedestrian_category": self.pedestrian_category,
+            "category_confidence": round(self.category_confidence, 3),
+            "expected_height_m": round(self.expected_height_m, 2),
             "reason_codes": self.reason_codes,
             "timestamp": self.timestamp,
             "frame_index": self.frame_index,
@@ -138,7 +146,8 @@ class PedestrianRiskEngine:
         depth_values: Dict[int, Optional[float]],
         metric_distances: Dict[int, Optional[float]],
         frame_index: int,
-        timestamp: Optional[str] = None
+        timestamp: Optional[str] = None,
+        attributes: Optional[Dict[int, Any]] = None
     ) -> List[RiskAssessment]:
         """
         Assess risk for all tracked pedestrians.
@@ -150,6 +159,7 @@ class PedestrianRiskEngine:
             metric_distances: Calibrated metric distances per track (may be None).
             frame_index: Current frame index.
             timestamp: ISO-format timestamp string.
+            attributes: Optional Stage-2 pedestrian attribute results per track.
 
         Returns:
             List of RiskAssessment objects.
@@ -162,9 +172,10 @@ class PedestrianRiskEngine:
             intent = intent_results.get(tid, IntentResult(track_id=tid))
             rel_depth = depth_values.get(tid)
             metric_dist = metric_distances.get(tid)
+            attr = attributes.get(tid) if attributes else None
 
             assessment = self._assess_single(
-                ped, intent, rel_depth, metric_dist, frame_index, ts
+                ped, intent, rel_depth, metric_dist, frame_index, ts, attr=attr
             )
             assessments.append(assessment)
 
@@ -185,11 +196,23 @@ class PedestrianRiskEngine:
         relative_depth: Optional[float],
         metric_distance: Optional[float],
         frame_index: int,
-        timestamp: str
+        timestamp: str,
+        attr: Optional[Any] = None
     ) -> RiskAssessment:
         """Assess risk for a single pedestrian."""
         tid = ped.track_id
         reasons: List[str] = []
+
+        # Resolve pedestrian category & anthropometric height
+        if attr is not None:
+            raw_cat = getattr(attr, "category", "INCONNU")
+            ped_category = raw_cat.value if hasattr(raw_cat, "value") else str(raw_cat)
+            cat_conf = float(getattr(attr, "confidence", 0.0))
+            exp_height = float(getattr(attr, "estimated_height_m", 1.70))
+        else:
+            ped_category = getattr(ped, "category", "INCONNU")
+            cat_conf = float(getattr(ped, "category_confidence", 0.0))
+            exp_height = float(getattr(ped, "expected_height_m", 1.70))
 
         # Initialize risk assessment
         assessment = RiskAssessment(
@@ -197,6 +220,9 @@ class PedestrianRiskEngine:
             relative_depth=relative_depth,
             distance_meters=metric_distance,
             intent_state=intent.state,
+            pedestrian_category=ped_category,
+            category_confidence=cat_conf,
+            expected_height_m=exp_height,
             timestamp=timestamp,
             frame_index=frame_index,
         )
@@ -228,6 +254,9 @@ class PedestrianRiskEngine:
             if ttc_val < self.config.ttc_critical:
                 ttc_score = 1.0
                 reasons.append("CRITICAL_TTC")
+            elif ped_category == "ENFANT" and ttc_val < 3.5:
+                ttc_score = max(ttc_score, 0.85)
+                reasons.append("CHILD_CRITICAL_TTC")
             elif ttc_val < self.config.ttc_warning:
                 ttc_score = 0.6
                 reasons.append("SHORT_TTC")
@@ -300,6 +329,15 @@ class PedestrianRiskEngine:
             dz_score = max(dz_score, 0.75)
             risk_score = max(risk_score, 0.65)
             reasons.append("LARGE_BBOX_PROXIMITY")
+
+        # --- Child Pedestrian Priority (Euro NCAP Child VRU) ---
+        if ped_category == "ENFANT" and (
+            intent.in_danger_zone
+            or intent.approaching_danger_zone
+            or (metric_distance is not None and metric_distance < 8.0)
+        ):
+            risk_score += 0.15
+            reasons.append("VULNERABLE_CHILD_PRIORITY")
 
         # Clamp to [0, 1]
         risk_score = max(0.0, min(1.0, risk_score))

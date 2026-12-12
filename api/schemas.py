@@ -49,6 +49,9 @@ class PedestrianRiskSchema(BaseModel):
     distance_meters: Optional[float] = None
     intent_state: IntentStateSchema = IntentStateSchema.UNKNOWN
     danger_zone_status: DangerZoneStatusSchema = DangerZoneStatusSchema.UNKNOWN
+    pedestrian_category: str = "INCONNU"
+    category_confidence: float = Field(ge=0.0, le=1.0, default=0.0)
+    expected_height_m: float = 1.70
     reason_codes: List[str] = Field(default_factory=list)
 
 

@@ -18,6 +18,7 @@ from config.settings import Settings, get_settings
 from src.vision_enhancer import VisionEnhancer
 from src.detector_pose import PedestrianDetectorPose, PedestrianDetection
 from src.tracker import PedestrianTracker, TrackedPedestrian
+from src.attribute_classifier import PedestrianAttributeClassifier, PedestrianAttribute
 from src.depth_estimator import MiDaSDepthEstimator
 from src.intent_analyzer import PedestrianIntentAnalyzer, IntentResult
 from src.risk_ttc_engine import PedestrianRiskEngine, RiskAssessment
@@ -51,6 +52,7 @@ class PedestrianRiskPipeline:
         self._enhancer: Optional[VisionEnhancer] = None
         self._detector: Optional[PedestrianDetectorPose] = None
         self._tracker: Optional[PedestrianTracker] = None
+        self._attribute_classifier: Optional[PedestrianAttributeClassifier] = None
         self._depth_estimator: Optional[MiDaSDepthEstimator] = None
         self._intent_analyzer: Optional[PedestrianIntentAnalyzer] = None
         self._risk_engine: Optional[PedestrianRiskEngine] = None
@@ -131,6 +133,22 @@ class PedestrianRiskPipeline:
         except Exception as e:
             logger.error(f"✗ Tracker failed: {e}")
             success = False
+
+        # 3b. Stage-2 Attribute classifier (Homme / Femme / Enfant)
+        try:
+            if self.settings.attributes.enabled:
+                self._attribute_classifier = PedestrianAttributeClassifier(
+                    self.settings.attributes
+                )
+                if self._attribute_classifier.initialize(self._device):
+                    logger.info("✓ Attribute classifier ready.")
+                else:
+                    logger.warning("⚠ Attribute classifier failed to initialize. Continuing without Stage-2 categories.")
+            else:
+                logger.info("Attribute classifier disabled in config.")
+        except Exception as e:
+            logger.warning(f"⚠ Attribute classifier unavailable: {e}")
+            self._attribute_classifier = None
 
         # 4. Depth estimator
         try:
@@ -297,6 +315,24 @@ class PedestrianRiskPipeline:
                     frame, detections, self._frame_index, timestamp
                 )
 
+        # Stage 3b: Pedestrian attribute classification (Homme / Femme / Enfant)
+        attributes: Dict[int, PedestrianAttribute] = {}
+        with self._perf_monitor.stage("attributes"):
+            if (
+                self.settings.attributes.enabled
+                and self._attribute_classifier
+                and self._attribute_classifier.is_initialized
+            ):
+                attributes = self._attribute_classifier.classify_tracked(
+                    frame, tracked, self._frame_index
+                )
+                for ped in tracked:
+                    attr = attributes.get(ped.track_id)
+                    if attr is not None:
+                        ped.category = attr.category.value
+                        ped.category_confidence = attr.confidence
+                        ped.expected_height_m = attr.estimated_height_m
+
         # Stage 4: Depth estimation
         depth_values: Dict[int, Optional[float]] = {}
         metric_distances: Dict[int, Optional[float]] = {}
@@ -314,10 +350,13 @@ class PedestrianRiskPipeline:
                         # Update track history with depth
                         if rel_depth is not None:
                             ped.history.depths.append(rel_depth)
-                        # Metric distance (calibrated or optical geometry)
+                        # Metric distance (calibrated or optical geometry with adaptive height)
                         h_frame = frame.shape[0] if frame is not None else 720
                         metric_dist = self._depth_estimator.get_metric_distance(
-                            rel_depth, bbox=ped.bbox, frame_height=h_frame
+                            rel_depth,
+                            bbox=ped.bbox,
+                            frame_height=h_frame,
+                            expected_height_m=getattr(ped, "expected_height_m", None),
                         )
                         metric_distances[ped.track_id] = metric_dist
 
@@ -334,7 +373,8 @@ class PedestrianRiskPipeline:
                 risk_assessments = self._risk_engine.assess(
                     tracked, intent_results, depth_values, metric_distances,
                     self._frame_index,
-                    time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                    time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    attributes=attributes,
                 )
 
         # Stage 7: Visualization
@@ -481,6 +521,8 @@ class PedestrianRiskPipeline:
         self._frame_index = 0
         if self._tracker:
             self._tracker.reset()
+        if self._attribute_classifier:
+            self._attribute_classifier.reset()
         if self._risk_engine:
             self._risk_engine._risk_history.clear()
             self._risk_engine._previous_risk.clear()

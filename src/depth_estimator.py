@@ -259,7 +259,8 @@ class MiDaSDepthEstimator:
         self,
         relative_depth: Optional[float],
         bbox: Optional[List[float]] = None,
-        frame_height: int = 720
+        frame_height: int = 720,
+        expected_height_m: Optional[float] = None
     ) -> Optional[float]:
         """
         Convert relative depth and optical geometry to estimated metric distance (meters).
@@ -269,6 +270,7 @@ class MiDaSDepthEstimator:
             relative_depth: Relative depth value from get_pedestrian_depth().
             bbox: Optional bounding box [x1, y1, x2, y2].
             frame_height: Image frame height in pixels.
+            expected_height_m: Adaptive anthropometric height in meters (e.g. 1.72 for man, 1.59 for woman, 1.30 for child).
 
         Returns:
             Estimated distance in meters, or None if inputs are invalid.
@@ -284,19 +286,39 @@ class MiDaSDepthEstimator:
         if bbox is None:
             return None
 
-        # Pinhole optical geometry when bbox is provided: d = (H_real * f_y) / h_bbox
+        # Pinhole optical geometry when bbox is provided: d = (H_eff * f_y) / h_bbox
         if len(bbox) >= 4:
+            bw = max(1.0, float(bbox[2] - bbox[0]))
             bh = max(1.0, float(bbox[3] - bbox[1]))
             fh = max(360, frame_height)
             fy = 0.9 * fh
-            h_real = 1.70  # average adult height in meters
-            d_geom = (h_real * fy) / bh
+            h_real = float(expected_height_m) if (expected_height_m is not None and expected_height_m > 0.3) else 1.70
+
+            aspect = bw / bh
+            height_ratio = bh / fh
+            touches_bottom = float(bbox[3]) >= 0.94 * fh
+
+            # Truncated close-up upper-body correction (e.g. webcam close-up cut off at bottom edge)
+            if touches_bottom and aspect > 0.60:
+                visible_fraction = max(0.28, min(1.0, 0.45 / aspect))
+                h_eff = h_real * visible_fraction
+            else:
+                h_eff = h_real
+
+            d_geom = (h_eff * fy) / bh
 
             if relative_depth is not None and 0.0 <= relative_depth <= 1.0:
                 d_rel = 0.8 + (1.0 - relative_depth) * 22.0
-                dist = 0.60 * d_geom + 0.40 * d_rel
+                # Adaptive MiDaS fusion: frame-normalized MiDaS degrades on close-ups dominating the view
+                if height_ratio >= 0.55 or d_geom <= 1.8:
+                    w_midas = 0.0
+                elif d_geom < 5.0:
+                    w_midas = 0.40 * ((d_geom - 1.8) / 3.2)
+                else:
+                    w_midas = 0.40
+                dist = (1.0 - w_midas) * d_geom + w_midas * d_rel
             else:
                 dist = d_geom
-            return max(0.5, min(60.0, round(float(dist), 1)))
+            return max(0.4, min(60.0, round(float(dist), 1)))
 
         return None

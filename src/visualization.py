@@ -167,8 +167,17 @@ class FrameVisualizer:
         # Bounding box
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, self.thickness)
 
-        # Label: Track ID + confidence
-        label_parts = [f"ID:{ped.track_id}", f"{ped.confidence:.2f}"]
+        # Label: Track ID + Category (if classified) + confidence
+        cat = getattr(ped, "category", "INCONNU")
+        if risk and getattr(risk, "pedestrian_category", "INCONNU") != "INCONNU":
+            cat = risk.pedestrian_category
+
+        label_parts = [f"ID:{ped.track_id}"]
+        if cat == "ENFANT":
+            label_parts.append("[ENFANT!]")
+        elif cat in ("HOMME", "FEMME"):
+            label_parts.append(f"[{cat}]")
+        label_parts.append(f"{ped.confidence:.2f}")
 
         if risk:
             label_parts.append(risk.risk_level.value)

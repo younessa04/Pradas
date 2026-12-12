@@ -133,7 +133,8 @@ class PipelineService:
         imgsz: int = 960,
         frame_skip: int = 1,
         night_mode: str = "auto",
-        loop_video: bool = True
+        loop_video: bool = True,
+        enable_attributes: bool = True
     ) -> bool:
         """Start the pipeline execution in background thread."""
         with self._lock:
@@ -147,7 +148,7 @@ class PipelineService:
 
             self._thread = threading.Thread(
                 target=self._run_loop,
-                args=(source, model, confidence, imgsz, frame_skip, night_mode, loop_video),
+                args=(source, model, confidence, imgsz, frame_skip, night_mode, loop_video, enable_attributes),
                 daemon=True,
                 name="PRADAS-PipelineThread"
             )
@@ -191,7 +192,8 @@ class PipelineService:
         imgsz: int,
         frame_skip: int,
         night_mode: str,
-        loop_video: bool
+        loop_video: bool,
+        enable_attributes: bool = True
     ) -> None:
         """Core execution loop inside background thread."""
         try:
@@ -206,6 +208,7 @@ class PipelineService:
                 settings.detection.imgsz = imgsz
                 settings.video.frame_skip = max(1, frame_skip)
                 settings.night_enhancement.mode = night_mode
+                settings.attributes.enabled = enable_attributes
 
                 pipeline = PedestrianRiskPipeline(settings=settings)
                 pipeline.initialize_models()
@@ -218,6 +221,11 @@ class PipelineService:
                 pipeline.settings.tracking.new_track_thresh = confidence
                 pipeline.settings.video.frame_skip = max(1, frame_skip)
                 pipeline.settings.night_enhancement.mode = night_mode
+                pipeline.settings.attributes.enabled = enable_attributes
+                if enable_attributes and getattr(pipeline, '_attribute_classifier', None) is None:
+                    from src.attribute_classifier import PedestrianAttributeClassifier
+                    pipeline._attribute_classifier = PedestrianAttributeClassifier(pipeline.settings.attributes)
+                    pipeline._attribute_classifier.initialize(pipeline._device)
 
             # Parse source: index if digit, else path
             video_src = int(source) if source.isdigit() else source
@@ -317,6 +325,26 @@ class PipelineService:
                         self._simulated_speed_kmh = base_speed
 
                 # Format detailed telemetry message
+                category_counts = {"HOMME": 0, "FEMME": 0, "ENFANT": 0, "INCONNU": 0}
+                pedestrians_payload = []
+                for a in current_assessments:
+                    cat = getattr(a, "pedestrian_category", "INCONNU")
+                    if cat not in category_counts:
+                        cat = "INCONNU"
+                    category_counts[cat] += 1
+                    pedestrians_payload.append({
+                        "track_id": int(a.track_id),
+                        "distance_m": round(float(a.distance_meters), 1) if a.distance_meters is not None else None,
+                        "ttc_s": round(float(a.ttc_seconds), 1) if a.ttc_seconds is not None else None,
+                        "risk_level": a.risk_level.value if hasattr(a.risk_level, 'value') else str(a.risk_level),
+                        "risk_score": round(float(a.risk_score), 2),
+                        "intent": a.intent_state.value if hasattr(a.intent_state, 'value') else str(a.intent_state),
+                        "danger_zone": a.danger_zone_status.value if hasattr(a.danger_zone_status, 'value') else str(a.danger_zone_status),
+                        "category": cat,
+                        "category_confidence": round(float(getattr(a, "category_confidence", 0.0)), 2),
+                        "expected_height_m": round(float(getattr(a, "expected_height_m", 1.70)), 2),
+                    })
+
                 telemetry = {
                     "event_type": "telemetry_update",
                     "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -325,21 +353,11 @@ class PipelineService:
                     "latency_ms": round(latency_ms, 0),
                     "speed_kmh": round(base_speed, 1),
                     "active_pedestrians_count": len(current_assessments),
+                    "category_counts": category_counts,
                     "highest_risk": highest_risk,
                     "lowest_ttc": round(lowest_ttc, 2) if lowest_ttc is not None else None,
                     "collision_warning": highest_risk == "HIGH" or (lowest_ttc is not None and lowest_ttc < 2.5),
-                    "pedestrians": [
-                        {
-                            "track_id": int(a.track_id),
-                            "distance_m": round(float(a.distance_meters), 1) if a.distance_meters is not None else None,
-                            "ttc_s": round(float(a.ttc_seconds), 1) if a.ttc_seconds is not None else None,
-                            "risk_level": a.risk_level.value if hasattr(a.risk_level, 'value') else str(a.risk_level),
-                            "risk_score": round(float(a.risk_score), 2),
-                            "intent": a.intent_state.value if hasattr(a.intent_state, 'value') else str(a.intent_state),
-                            "danger_zone": a.danger_zone_status.value if hasattr(a.danger_zone_status, 'value') else str(a.danger_zone_status),
-                        }
-                        for a in current_assessments
-                    ]
+                    "pedestrians": pedestrians_payload,
                 }
 
                 # Broadcast via WebSocket

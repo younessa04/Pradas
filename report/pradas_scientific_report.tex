@@ -68,9 +68,9 @@
     \centering
     \vspace*{0.5cm}
     
-    {\scshape\LARGE Université des Sciences et de la Technologie\par}
-    {\scshape\Large Faculté d'Informatique \& Génie Électrique\par}
-    {\large Master S9 — Intelligence Artificielle \& Deep Learning Avancé\par}
+    {\scshape\LARGE Université Moulay Ismaïl — Meknès\par}
+    {\scshape\Large Faculté des Sciences de Meknès\par}
+    {\large Master d'Excellence en Data Science \& Intelligence Artificielle (S9)\par}
     \vspace{1.5cm}
     
     \begin{tcolorbox}[colback=pradasdark, colframe=pradascyan, arc=3mm, width=0.95\textwidth, halign=center]
@@ -94,17 +94,17 @@
     \begin{minipage}{0.48\textwidth}
         \begin{flushleft} \large
             \emph{Auteur :}\\
-            \textbf{Younes Bouderba}\\
-            \small Étudiant Ingénieur / Chercheur Master\\
-            \small Spécialité Vision par Ordinateur \& IA
+            \textbf{Younes Saoud}\\
+            \small Étudiant Master d'Excellence DS \& IA\\
+            \small Faculté des Sciences de Meknès
         \end{flushleft}
     \end{minipage}
     \hfill
     \begin{minipage}{0.48\textwidth}
         \begin{flushright} \large
             \emph{Projet de Recherche :}\\
-            \textbf{PRADAS v2 — 2026}\\
-            \small Architecture : YOLOv11s + MiDaS + ByteTrack\\
+            \textbf{PRADAS v2.1 — 2026}\\
+            \small Architecture : YOLOv11s + TinyCLIP + MiDaS + ByteTrack\\
             \small Datasets : CrowdHuman + MOT17 Joint
         \end{flushright}
     \end{minipage}
@@ -126,20 +126,20 @@
 \section*{Résumé Exécutif}
 \addcontentsline{toc}{section}{Résumé Exécutif}
 
-Le présent rapport documente la conception intégrale, la modélisation mathématique, l'optimisation par apprentissage profond et le déploiement opérationnel de **PRADAS** (*Pedestrian Risk-Aware Driver Assistance System*). Développé dans le cadre des systèmes avancés d'aide à la conduite (ADAS) et aligné avec les standards Euro NCAP relatifs au freinage autonome d'urgence piéton (*AEB Pedestrian*), PRADAS répond à une contrainte critique : **percevoir, localiser et anticiper les trajectoires de piétons dans des environnements urbains complexes, de jour comme de nuit, à haute fréquence temporelle ($\ge 30$ FPS en mode accéléré)**.
+Le présent rapport documente la conception intégrale, la modélisation mathématique, l'optimisation par apprentissage profond et le déploiement opérationnel de \textbf{PRADAS} (\emph{Pedestrian Risk-Aware Driver Assistance System}). Développé dans le cadre des systèmes avancés d'aide à la conduite (ADAS) et aligné avec les standards Euro NCAP relatifs au freinage autonome d'urgence piéton (\emph{AEB Pedestrian}), PRADAS répond à une contrainte critique : \textbf{percevoir, catégoriser, localiser et anticiper les trajectoires de piétons dans des environnements urbains complexes, de jour comme de nuit}.
 
-Sur le plan de l'apprentissage profond, le modèle repose sur une architecture **YOLOv11s** entraînée conjointement sur les bases massives **CrowdHuman** et **MOT17** (résolution $1280\times 1280$, optimisation AdamW, ordonnanceur Cosine Annealing, détection multi-échelle C3k2/SPPF). L'entraînement conjoint permet d'atteindre un score de précision moyenne $\mathbf{mAP_{50} = 90.09\%}$, un rappel de $\mathbf{82.05\%}$ et un $F_1$-score de $\mathbf{84.35\%}$, surpassant notablement la version de base (gain de $+3.30\%$ sur le mAP50 et $+3.60\%$ sur le rappel).
+Sur le plan de l'apprentissage profond, le détecteur repose sur une architecture \textbf{YOLOv11s} entraînée conjointement sur les bases massives \textbf{CrowdHuman} et \textbf{MOT17} (résolution $1280\times 1280$, optimisation AdamW, ordonnanceur Cosine Annealing, détection multi-échelle C3k2/SPPF). L'entraînement conjoint atteint un score de précision moyenne $\mathbf{mAP_{50} = 90.09\%}$, un rappel de $\mathbf{82.05\%}$ et un $F_1$-score de $\mathbf{84.35\%}$ (gain de $+3.29\%$ sur le mAP50 et $+3.60\%$ sur le rappel vs v1).
 
-Sur le plan cinématique et géométrique, le système associe un suivi d'objets multiples (**ByteTrack** à double seuillage d'association), un modèle de profondeur monoculaire (**MiDaS**) fusionné à un modèle projectif sténopé, et une analyse différentielle de collision calculant le **Time-To-Collision ($TTC$)** en temps réel. Une interface Web moderne de **Cockpit Numérique Automobile** (FastAPI, WebSockets, flux MJPEG basse latence) visualise instantanément la dynamique véhicule, le radar de proximité 2D polaire et les alertes d'évitement d'urgence.
+Une \textbf{architecture Cascade (Stage 2)} fondée sur \textbf{TinyCLIP} (\texttt{ViT-40M-32-Text-19M-LAION400M}) complète la détection sans en altérer le rappel (\emph{Safety-First}) afin de classifier chaque piéton suivi en \textbf{Homme}, \textbf{Femme} ou \textbf{Enfant} (avec débiaisage a priori, recadrage haut du corps en \emph{letterbox} carré et lissage temporel par piste). Cette catégorisation permet d'adapter dynamiquement la taille anthropométrique $H_{\text{réel}}$ dans le modèle sténopé ($1{,}72\text{ m}$ / $1{,}59\text{ m}$ / $1{,}30\text{ m}$), de corriger la troncature en gros plan et d'activer une priorité de sécurité enfant conforme Euro NCAP. L'ensemble est déployé dans un \textbf{Cockpit Numérique Automobile} (FastAPI, WebSockets, flux MJPEG basse latence) et validé par \textbf{132 tests unitaires automatisés}.
 
 \vspace{0.5cm}
-\begin{tcolorbox}[colback=teal!5, colframe=teal!60!black, title=Faits Marquants \& Performances]
+\begin{tcolorbox}[colback=teal!5, colframe=teal!60!black, title=Faits Marquants \& Performances (PRADAS v2.1)]
 \begin{itemize}
-    \item \textbf{Modèle Inférence :} YOLOv11s Joint Training (Poids : \texttt{best\_v2.pt}, $90.09\%$ mAP@0.5).
-    \item \textbf{Régression des Boîtes :} Distribution Focal Loss ($DFL$) + Complete IoU Loss ($CIoU$).
-    \item \textbf{Régularisation Gradient :} Warmup (5 époques), Cosine LR ($10^{-3} \to 10^{-5}$), Mosaic, MixUp, Copy-Paste ($30\%$), Label Smoothing ($0.1$).
+    \item \textbf{Détection Stage 1 :} YOLOv11s Joint Training (Poids : \texttt{best\_v2.pt}, $90.09\%$ mAP@0.5, $82.05\%$ Rappel).
+    \item \textbf{Classification Cascade Stage 2 :} TinyCLIP Zero-Shot (\texttt{HOMME} / \texttt{FEMME} / \texttt{ENFANT}) avec recadrage 72\,\% + letterbox carré, débiaisage a priori et mise en cache temporelle par \texttt{track\_id}.
+    \item \textbf{Distance Sténopé Adaptative \& Gros Plan :} Hauteur $H_{\text{réel}}(c)$ dynamique, correction de troncature bas d'écran et fusion MiDaS adaptative.
     \item \textbf{Résolution des Artéfacts Temporels :} Élimination intégrale des boîtes fantômes par synchronisation séquentielle stricte ($t_{last} = t_{curr}$).
-    \item \textbf{Sécurité Active :} Détection précoce du piéton avec alerte collision $TTC < 2.5\text{ s}$ et déclenchement AEB.
+    \item \textbf{Sécurité Active Euro NCAP :} Alerte collision $TTC < 2.5\text{ s}$ (et $TTC < 3.5\text{ s}$ + boost $+0.15$ pour les enfants), déclenchement AEB et \textbf{132 tests unitaires} réussis.
 \end{itemize}
 \end{tcolorbox}
 
@@ -151,13 +151,13 @@ Sur le plan cinématique et géométrique, le système associe un suivi d'objets
 \section{Introduction Générale \& Contexte des Systèmes ADAS}
 
 \subsection{Problématique Industrielle \& Sécurité Routière}
-Les usagers vulnérables de la route (*Vulnerable Road Users* - VRU), en particulier les piétons, représentent plus de $23\%$ des décès routiers mondiaux selon les statistiques de l'Organisation Mondiale de la Santé (OMS). Contrairement aux occupants d'un véhicule protégés par la carrosserie et les coussins gonflables (*airbags*), les piétons absorbent directement l'énergie cinétique lors d'un choc :
+Les usagers vulnérables de la route (\emph{Vulnerable Road Users} - VRU), en particulier les piétons, représentent plus de $23\%$ des décès routiers mondiaux selon les statistiques de l'Organisation Mondiale de la Santé (OMS). Contrairement aux occupants d'un véhicule protégés par la carrosserie et les coussins gonflables (\emph{airbags}), les piétons absorbent directement l'énergie cinétique lors d'un choc :
 \begin{equation}
     E_c = \frac{1}{2} M_{veh} v^2
 \end{equation}
 Pour une automobile de masse moyenne $M_{veh} = 1500\text{ kg}$ se déplaçant à $v = 50\text{ km/h}$ ($\approx 13.89\text{ m/s}$), l'énergie cinétique dissipée dépasse $144.6\text{ kJ}$. Une réduction de vitesse de seulement $15\text{ km/h}$ avant l'impact divise cette énergie par deux et réduit la probabilité de décès de $85\%$ à moins de $20\%$.
 
-Dans ce contexte, les protocoles **Euro NCAP** imposent aux constructeurs automobiles des systèmes de freinage automatique d'urgence (**AEB-VRU**) capables d'anticiper les collisions imminentes sans intervention du conducteur. Les défis scientifiques majeurs sont :
+Dans ce contexte, les protocoles \textbf{Euro NCAP} imposent aux constructeurs automobiles des systèmes de freinage automatique d'urgence (\textbf{AEB-VRU}) capables d'anticiper les collisions imminentes sans intervention du conducteur. Les défis scientifiques majeurs sont :
 \begin{enumerate}
     \item \textbf{L'occlusion partielle et la densité de foule :} Des piétons marchant en groupe se masquent mutuellement.
     \item \textbf{La dynamique nocturne et les contrastes extrêmes :} La nuit, les capteurs RGB souffrent d'un rapport signal/bruit (SNR) dégradé et de halos lumineux.
@@ -168,11 +168,12 @@ Dans ce contexte, les protocoles **Euro NCAP** imposent aux constructeurs automo
 \subsection{Objectifs du Projet PRADAS}
 Le projet PRADAS a été conçu pour résoudre simultanément ces verrous scientifiques au moyen d'une chaîne algorithmique modulaire :
 \begin{itemize}
-    \item Développer un détecteur ultra-performant spécialisé piéton basé sur la dernière génération **YOLOv11**.
-    \item Entraîner conjointement le réseau sur deux jeux de données complémentaires (**CrowdHuman** pour la densité statique et les occlusions sévères ; **MOT17** pour la cohérence spatio-temporelle et le point de vue routier dynamique).
-    \item Implémenter un tracker robuste (**ByteTrack**) et éliminer les dérives de trajectoires (effet "boîtes fantômes").
-    \item Estimer la distance métrique en combinant un réseau de profondeur monoculaire (**MiDaS**) et les équations optiques sténopé.
-    \item Concevoir un moteur cinématique de décision calculant le **Time-To-Collision (TTC)** et le niveau de dangerosité.
+    \item Développer un détecteur ultra-performant spécialisé piéton basé sur la dernière génération \textbf{YOLOv11}.
+    \item Entraîner conjointement le réseau sur deux jeux de données complémentaires (\textbf{CrowdHuman} pour la densité statique et les occlusions sévères ; \textbf{MOT17} pour la cohérence spatio-temporelle et le point de vue routier dynamique).
+    \item Implémenter un tracker robuste (\textbf{ByteTrack}) et éliminer les dérives de trajectoires (effet « boîtes fantômes »).
+    \item Intégrer une classification en cascade (\textbf{TinyCLIP}) distinguant \textbf{Homme}, \textbf{Femme} et \textbf{Enfant} afin d'adapter la géométrie optique et prioriser les enfants.
+    \item Estimer la distance métrique en combinant un réseau de profondeur monoculaire (\textbf{MiDaS}) et les équations optiques sténopé adaptatives.
+    \item Concevoir un moteur cinématique de décision calculant le \textbf{Time-To-Collision (TTC)} et le niveau de dangerosité.
     \item Fournir un tableau de bord télémétrique complet inspiré des cockpits numériques modernes (Tesla/Audi).
 \end{itemize}
 
@@ -181,39 +182,43 @@ Le projet PRADAS a été conçu pour résoudre simultanément ces verrous scient
 % -------------------------------------------------------------------------
 \section{Architecture Globale du Système PRADAS}
 
-La figure~\ref{fig:pradas_pipeline} illustre le flux séquentiel des données traversant les 8 modules composants PRADAS.
+La figure~\ref{fig:pradas_pipeline} illustre le flux séquentiel des données traversant les 9 modules composants PRADAS v2.1 (incluant la classification Cascade Stage 2).
 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[
-    scale=0.9, every node/.style={scale=0.9},
-    node distance=1.2cm and 1.0cm,
-    block/.style={rectangle, draw=teal!80!black, fill=teal!10, text width=3.2cm, minimum height=1.2cm, text centered, rounded corners, font=\small\bfseries},
-    process/.style={rectangle, draw=pradasblue, fill=blue!10, text width=3.2cm, minimum height=1.2cm, text centered, rounded corners, font=\small\bfseries},
-    alert/.style={rectangle, draw=pradasred, fill=red!15, text width=3.2cm, minimum height=1.2cm, text centered, rounded corners, font=\small\bfseries},
+    scale=0.88, every node/.style={scale=0.88},
+    node distance=1.1cm and 0.9cm,
+    block/.style={rectangle, draw=teal!80!black, fill=teal!10, text width=3.3cm, minimum height=1.2cm, text centered, rounded corners, font=\small\bfseries},
+    process/.style={rectangle, draw=pradasblue, fill=blue!10, text width=3.3cm, minimum height=1.2cm, text centered, rounded corners, font=\small\bfseries},
+    cascade/.style={rectangle, draw=pradasamber, fill=orange!12, text width=3.3cm, minimum height=1.2cm, text centered, rounded corners, font=\small\bfseries},
+    alert/.style={rectangle, draw=pradasred, fill=red!15, text width=3.3cm, minimum height=1.2cm, text centered, rounded corners, font=\small\bfseries},
     line/.style={draw=pradasdark, -latex', thick}
 ]
-    % Nodes
+    % Row 1
     \node [block] (input) {1. Flux Vidéo Entrée \\ \footnotesize (Caméra PC / MP4 MOT17)};
     \node [process, right=of input] (enhance) {2. Vision Enhancer \\ \footnotesize (CLAHE + Gamma Auto)};
     \node [process, right=of enhance] (detect) {3. Détection YOLOv11s \\ \footnotesize (Modèle Joint $90.1\%$ mAP)};
+    % Row 2
     \node [process, below=of detect] (track) {4. ByteTrack MOT \\ \footnotesize (IoU + Kalman Filter)};
-    \node [process, left=of track] (depth) {5. Profondeur \& Optique \\ \footnotesize (MiDaS + Pinhole $Z=\frac{fH}{h}$)};
-    \node [process, left=of depth] (intent) {6. Analyse Intention \\ \footnotesize (Trajectoire \& Zone Danger)};
-    \node [alert, below=of intent] (risk) {7. Moteur de Risque \& TTC \\ \footnotesize ($TTC = -d / \dot{d}$, AEB Alert)};
-    \node [block, right=of risk, text width=7.4cm] (cockpit) {8. Cockpit Numérique \& Télémétrie \\ \footnotesize (FastAPI, WebSockets, Streaming MJPEG, Radar 2D)};
+    \node [cascade, left=of track] (attr) {5. Cascade TinyCLIP \\ \footnotesize (Homme / Femme / Enfant)};
+    \node [process, left=of attr] (depth) {6. Profondeur Adaptative \\ \footnotesize (MiDaS + Sténopé $H_{\text{réel}}(c)$)};
+    % Row 3
+    \node [process, below=of depth] (intent) {7. Analyse Intention \\ \footnotesize (Trajectoire \& Zone Danger)};
+    \node [alert, right=of intent] (risk) {8. Moteur Risque \& TTC \\ \footnotesize (AEB + Priorité Enfant)};
+    \node [block, right=of risk] (cockpit) {9. Cockpit Numérique \\ \footnotesize (FastAPI, WS, MJPEG, Radar)};
 
     % Connections
     \path [line] (input) -- (enhance);
     \path [line] (enhance) -- (detect);
     \path [line] (detect) -- (track);
-    \path [line] (track) -- (depth);
+    \path [line] (track) -- (attr);
+    \path [line] (attr) -- (depth);
     \path [line] (depth) -- (intent);
     \path [line] (intent) -- (risk);
     \path [line] (risk) -- (cockpit);
-    \path [line] (track.south) |- (cockpit.north);
 \end{tikzpicture}
-\caption{Architecture fonctionnelle complète du pipeline de streaming temps réel PRADAS.}
+\caption{Architecture fonctionnelle complète du pipeline PRADAS v2.1 intégrant la classification Cascade Stage 2.}
 \label{fig:pradas_pipeline}
 \end{figure}
 
@@ -225,14 +230,14 @@ Chaque composant opère avec une isolation rigoureuse et des interfaces de donn�
 \section{Fondements Mathématiques et Deep Learning de la Détection (YOLOv11s)}
 
 \subsection{Architecture du Réseau de Neurones Profond}
-YOLOv11 (*You Only Look Once*, version 11, Ultralytics 2024/2025) représente l'état de l'art en détection d'objets en une seule passe (*single-stage detector*). Son architecture est structurée en trois sous-systèmes :
+YOLOv11 (\emph{You Only Look Once}, version 11, Ultralytics 2024/2025) représente l'état de l'art en détection d'objets en une seule passe (\emph{single-stage detector}). Son architecture est structurée en trois sous-systèmes :
 
 \begin{enumerate}
     \item \textbf{Le Backbone (Extracteur de Caractéristiques multi-échelle) :}
-    Composé de blocs convolutifs $C3k2$ (optimisation des blocs Cross Stage Partial avec convolutions conditionnelles) et d'un module final $SPPF$ (*Spatial Pyramid Pooling - Fast*). Le module $SPPF$ applique des opérations de max-pooling successives de taille $5\times 5$, $9\times 9$ et $13\times 13$ concaténées pour capturer simultanément le contexte global et les détails locaux des piétons.
+    Composé de blocs convolutifs $C3k2$ (optimisation des blocs Cross Stage Partial avec convolutions conditionnelles) et d'un module final $SPPF$ (\emph{Spatial Pyramid Pooling - Fast}). Le module $SPPF$ applique des opérations de max-pooling successives de taille $5\times 5$, $9\times 9$ et $13\times 13$ concaténées pour capturer simultanément le contexte global et les détails locaux des piétons.
     
     \item \textbf{Le Neck (FPN + PANet) :}
-    Une structure en sablier associant un réseau de pyramides de caractéristiques descendantes (*Feature Pyramid Network*) et un réseau ascendant d'agrégation de chemins (*Path Aggregation Network*). Il fusionne les niveaux $P_3$ (haute résolution pour petits piétons éloignés), $P_4$ (résolution moyenne) et $P_5$ (faible résolution, fort contexte sémantique).
+    Une structure en sablier associant un réseau de pyramides de caractéristiques descendantes (\emph{Feature Pyramid Network}) et un réseau ascendant d'agrégation de chemins (\emph{Path Aggregation Network}). Il fusionne les niveaux $P_3$ (haute résolution pour petits piétons éloignés), $P_4$ (résolution moyenne) et $P_5$ (faible résolution, fort contexte sémantique).
     
     \item \textbf{La Head (Tête Découplée sans ancres - Anchor-Free Decoupled Head) :}
     La tête sépare la régression de boîte englobante et la classification en deux branches indépendantes. Cela supprime les conflits de gradient inhérents au partage de couches entre tâches de nature différente (classification discriminative vs régression spatiale continue).
@@ -250,7 +255,7 @@ Pour chaque ancrage prédit $\hat{p}_i \in [0, 1]$ et sa classe cible $y_i \in \
 \begin{equation}
     \mathcal{L}_{cls} = - \sum_{i=1}^{N} \left[ y_i^{LS} \log(\hat{p}_i) + (1 - y_i^{LS}) \log(1 - \hat{p}_i) \right]
 \end{equation}
-Afin de prévenir la sur-confiance (*overconfidence*) du réseau dans les scènes d'occlusion, nous intégrons un lissage des étiquettes (**Label Smoothing**) de paramètre $\epsilon = 0.1$ :
+Afin de prévenir la sur-confiance (\emph{overconfidence}) du réseau dans les scènes d'occlusion, nous intégrons un lissage des étiquettes (\textbf{Label Smoothing}) de paramètre $\epsilon = 0.1$ :
 \begin{equation}
     y_i^{LS} = (1 - \epsilon) y_i + \frac{\epsilon}{K} \quad \text{avec } K = 1 \text{ (classe unique piéton)} \implies y_i^{LS} = 0.95 \text{ si positif, } 0.05 \text{ si fond}
 \end{equation}
@@ -305,16 +310,16 @@ La descente de gradient classique déplace itérativement les poids dans la dire
 \begin{equation}
     \theta_{t+1} = \theta_t - \eta \nabla_\theta J(\theta_t)
 \end{equation}
-où $\eta > 0$ représente le taux d'apprentissage (*learning rate*).
+où $\eta > 0$ représente le taux d'apprentissage (\emph{learning rate}).
 
 Dans le cas d'images complexes de détection piéton (variations brutales de luminosité, foules denses de CrowdHuman), la surface de coût présente des caractéristiques très hostiles :
 \begin{itemize}
     \item \textbf{Un mauvais conditionnement du Hessien :} La matrice hessienne $H = \nabla^2 J(\theta)$ possède des valeurs propres dont le rapport $\frac{\lambda_{max}}{\lambda_{min}} \gg 10^4$ (gorges étroites et vallées étirées).
-    \item \textbf{Des gradients stochastiques à forte variance :} Deux lots successifs (*batches*) de taille $B=8$ peuvent présenter des scènes radicalement différentes (une image de nuit avec 1 piéton suivie d'une image de CrowdHuman avec 45 piétons entassés).
+    \item \textbf{Des gradients stochastiques à forte variance :} Deux lots successifs (\emph{batches}) de taille $B=8$ peuvent présenter des scènes radicalement différentes (une image de nuit avec 1 piéton suivie d'une image de CrowdHuman avec 45 piétons entassés).
 \end{itemize}
 
 \subsection{L'Optimiseur AdamW et le Découplage du Weight Decay}
-Pour stabiliser l'apprentissage, PRADAS utilise l'optimiseur **AdamW** (*Decoupled Weight Decay*). Contrairement à l'optimiseur Adam standard qui applique la régularisation $L_2$ directement au gradient avant normalisation, AdamW découple la décroissance des poids de la mise à l'échelle des moments.
+Pour stabiliser l'apprentissage, PRADAS utilise l'optimiseur \textbf{AdamW} (\emph{Decoupled Weight Decay}). Contrairement à l'optimiseur Adam standard qui applique la régularisation $L_2$ directement au gradient avant normalisation, AdamW découple la décroissance des poids de la mise à l'échelle des moments.
 
 \begin{tcolorbox}[colback=white, colframe=pradasblue, title=Algorithme : Optimiseur AdamW dans PRADAS]
 À chaque pas d'itération $t$ avec un mini-lot :
@@ -377,7 +382,7 @@ Sur notre script d'entraînement Kaggle (\texttt{train\_pradas\_v2}), sept méca
 
 \begin{enumerate}
     \item \textbf{Préchauffage du Taux d'Apprentissage (Warmup Phase, 5 époques) :}
-    Au début de l'entraînement, les poids du réseau ne sont pas encore ajustés à la distribution combinée CrowdHuman+MOT17. Si $\eta_0 = 10^{-3}$ était appliqué dès le premier lot, les gradients massifs calculés sur les scènes denses détruiraient les filtres pré-entraînés (*gradient explosion*). Le warmup augmente linéairement $\eta_t$ :
+    Au début de l'entraînement, les poids du réseau ne sont pas encore ajustés à la distribution combinée CrowdHuman+MOT17. Si $\eta_0 = 10^{-3}$ était appliqué dès le premier lot, les gradients massifs calculés sur les scènes denses détruiraient les filtres pré-entraînés (\emph{gradient explosion}). Le warmup augmente linéairement $\eta_t$ :
     \begin{equation}
         \eta_t = \eta_{bias} + (\eta_0 - \eta_{bias}) \frac{t}{T_{warmup}} \quad \text{pour } t \le 5
     \end{equation}
@@ -400,8 +405,15 @@ Sur notre script d'entraînement Kaggle (\texttt{train\_pradas\_v2}), sept méca
     Des masques de piétons détourés sont copiés et collés directement par-dessus d'autres piétons ou sur le décor. Ce processus génère artificiellement des occlusions complexes à $30\%, 50\%$ et $80\%$, empêchant le réseau d'associer la détection d'un piéton à la présence visible de ses deux jambes.
 
     \item \textbf{Désactivation Finale de la Mosaïque (\texttt{close\_mosaic = 20}) :}
-    C'est une étape cruciale pour la stabilisation finale. La mosaïque génère des artefacts géométriques artificiels (lignes de jonction entre les 4 cadrans). Durant les 20 dernières époques ($t \in [30, 50]$), la mosaïque est **totalement coupée**. Le modèle s'entraîne alors sur des images naturelles pleines ($1280\times 1280$), réajustant les statistiques des couches de normalisation de lot (*Batch Normalization*) à la distribution réelle de la route.
+    C'est une étape cruciale pour la stabilisation finale. La mosaïque génère des artefacts géométriques artificiels (lignes de jonction entre les 4 cadrans). Durant les 20 dernières époques ($t \in [30, 50]$), la mosaïque est \textbf{totalement coupée}. Le modèle s'entraîne alors sur des images naturelles pleines ($1280\times 1280$), réajustant les statistiques des couches de normalisation de lot (\emph{Batch Normalization}) à la distribution réelle de la route.
 \end{enumerate}
+
+\begin{tcolorbox}[colback=teal!4, colframe=teal!60!black, title=Rappel Théorique (Cours Deep Learning) : Paramètres vs Hyperparamètres]
+\begin{itemize}
+    \item \textbf{Paramètres ($\theta$) :} Variables internes du réseau (les $\approx 9{,}4\times 10^6$ poids $W$ et biais $b$ des filtres convolutifs de YOLOv11s) \emph{apprises automatiquement} par rétropropagation et descente de gradient, puis sauvegardées dans \texttt{best\_v2.pt}.
+    \item \textbf{Hyperparamètres :} Réglages externes fixés par l'ingénieur \emph{avant} l'entraînement ou l'inférence pour piloter la convergence et la régularisation : \texttt{lr0=0.001}, \texttt{batch=8}, \texttt{epochs=50}, \texttt{imgsz=1280}, \texttt{warmup\_epochs=5}, \texttt{close\_mosaic=20}, ainsi que les seuils de la cascade Stage 2 (\texttt{min\_crop\_height=100}, \texttt{confidence\_threshold=0.55}, \texttt{min\_margin=0.15}).
+\end{itemize}
+\end{tcolorbox}
 
 % -------------------------------------------------------------------------
 % SECTION 5 : EXPÉRIMENTATIONS & RÉSULTATS COMPARATIFS
@@ -412,7 +424,7 @@ Sur notre script d'entraînement Kaggle (\texttt{train\_pradas\_v2}), sept méca
 Pour obtenir un modèle ADAS véritablement robuste, nous avons fusionné deux datasets aux caractéristiques orthogonales :
 \begin{itemize}
     \item \textbf{CrowdHuman :} $15\,000$ images haute résolution représentant des scènes statiques d'une densité extrême (en moyenne $22.6$ personnes par image). Il enseigne au réseau la discrimination fine des piétons sévèrement masqués.
-    \item \textbf{MOT17 (Multiple Object Tracking) :} $14$ séquences vidéo filmées par des caméras embarquées et urbaines ($1920\times 1080$). Il enseigne au réseau la cinématique de conduite, le flou de bougé (*motion blur*) et les variations de perspective routière.
+    \item \textbf{MOT17 (Multiple Object Tracking) :} $14$ séquences vidéo filmées par des caméras embarquées et urbaines ($1920\times 1080$). Il enseigne au réseau la cinématique de conduite, le flou de bougé (\emph{motion blur}) et les variations de perspective routière.
 \end{itemize}
 
 \subsection{Résultats Comparatifs : Modèle v1 vs Modèle v2}
@@ -462,7 +474,7 @@ L'augmentation conjointe du rappel ($+3.60\%$) et du mAP ($+3.29\%$) atteste que
 
 \subsection{Formulation de l'Association de Données avec ByteTrack}
 La détection trame par trame ne suffit pas pour un système ADAS : le véhicule doit savoir si un piéton détecté à la trame $t$ est le même que celui présent à la trame $t-1$ pour estimer sa vitesse et sa trajectoire.
-PRADAS implémente l'algorithme **ByteTrack** avec un modèle d'état par **Filtre de Kalman**.
+PRADAS implémente l'algorithme \textbf{ByteTrack} avec un modèle d'état par \textbf{Filtre de Kalman}.
 
 Pour chaque piéton $i$, le vecteur d'état $\mathbf{x}_t$ et sa matrice de covariance $P_t$ évoluent selon :
 \begin{equation}
@@ -487,7 +499,7 @@ L'algorithme associe les détections $\mathcal{D}$ aux pistes actives $\mathcal{
 \end{enumerate}
 
 \subsection{Résolution Mathématique du Problème des Boîtes Fantômes}
-Lors des premiers essais opérationnels sur la vidéo \texttt{MOT17-13.mp4}, un phénomène critique a été observé : **259 rectangles s'accumulaient sur l'écran**, et le compteur de piétons du tableau de bord restait bloqué à $0$.
+Lors des premiers essais opérationnels sur la vidéo \texttt{MOT17-13.mp4}, un phénomène critique a été observé : \textbf{259 rectangles s'accumulaient sur l'écran}, et le compteur de piétons du tableau de bord restait bloqué à $0$.
 
 \begin{tcolorbox}[colback=red!5, colframe=red!70!black, title=Diagnostic de la Dérive Temporelle des Boîtes Fantômes]
 \textbf{Analyse Racine :}
@@ -513,7 +525,52 @@ Nous avons couplé la transmission d'un index temporel monotone strict :
 Dès qu'un piéton quitte le champ de la caméra à l'instant $t_k$, son horodatage reste $p.\text{last\_seen} \le t_{k-1}$. La condition devient immédiatement \textbf{fausse} : son rectangle est instantanément détruit du rendu, garantissant une scène propre et un compteur Dashboard strictement fidèle à la réalité visuelle.
 
 % -------------------------------------------------------------------------
-% SECTION 7 : ESTIMATION DE PROFONDEUR & GÉOMÉTRIE OPTIQUE
+% SECTION 7 : ARCHITECTURE CASCADE STAGE 2 (HOMME / FEMME / ENFANT)
+% -------------------------------------------------------------------------
+\section{Architecture Cascade (Méthode 1) : Classification Sémantique des Piétons}
+
+\subsection{Justification de l'Approche Cascade (\emph{Safety-First})}
+Les datasets routiers utilisés en entraînement (\textbf{CrowdHuman} et \textbf{MOT17}) ne disposent que d'une classe unique \texttt{person}. Pour distinguer un \textbf{Homme}, une \textbf{Femme} ou un \textbf{Enfant} sans compromettre la sécurité critique du détecteur principal ($90.09\%$ mAP@0.5), PRADAS v2.1 adopte une \textbf{architecture Cascade en deux étages} (\texttt{src/attribute\_classifier.py}) :
+\begin{itemize}
+    \item \textbf{Étage 1 (Détection — YOLOv11s \texttt{best\_v2.pt}) :} Détecte 100\,\% des piétons en préservant un rappel maximal. Même si la catégorisation échoue en conditions dégradées (nuit, dos, distance élevée), le piéton est toujours détecté et suivi.
+    \item \textbf{Étage 2 (Classification — TinyCLIP Zero-Shot) :} Opère uniquement sur les recadrages (\emph{crops}) des pistes actives suffisamment nettes, avec mise en cache temporelle par \texttt{track\_id} afin de préserver la fluidité sur CPU.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/cascade_architecture_tinyclip.png}
+\caption{Architecture Cascade PRADAS (Méthode 1) : du détecteur YOLOv11s au classifieur TinyCLIP débiaisé et à l'adaptation sténopé / Euro NCAP.}
+\label{fig:cascade_arch}
+\end{figure}
+
+\subsection{Formulation Mathématique : TinyCLIP, Prototypes et Débiaisage a Priori}
+Le classifieur s'appuie sur le modèle vision-langage distillé \texttt{wkcn/TinyCLIP-ViT-40M-32-Text-19M-LAION400M}. À l'initialisation, un ensemble de 4 prompts descriptifs par catégorie $c \in \{\text{HOMME}, \text{FEMME}, \text{ENFANT}\}$ est encodé puis moyenné et normalisé $L_2$ pour former trois vecteurs prototypes fixes $\mathbf{t}_c \in \mathbb{R}^D$ :
+\begin{equation}
+    \mathbf{t}_c = \frac{\frac{1}{|P_c|}\sum_{p \in P_c} \hat{\mathbf{e}}_{\text{text}}(p)}{\left\|\frac{1}{|P_c|}\sum_{p \in P_c} \hat{\mathbf{e}}_{\text{text}}(p)\right\|_2}
+\end{equation}
+Afin d'éliminer le biais intrinsèque du décodeur textuel sur les images floues ou peu informatives, nous appliquons un \textbf{débiaisage a priori (\emph{Prior Debiasing})} calibré une seule fois sur une image grise neutre $\mathbf{I}_{\text{gris}} = (128,128,128)$ :
+\begin{equation}
+    \mathbf{b}_{\text{prior}} = \ell(\mathbf{I}_{\text{gris}}) - \overline{\ell(\mathbf{I}_{\text{gris}})}, \qquad \mathbf{z}(\mathbf{I}_{\text{crop}}) = \tau \cdot \left(\hat{\mathbf{e}}_{\text{img}}(\mathbf{I}_{\text{crop}}) \cdot \mathbf{T}^T\right) - \mathbf{b}_{\text{prior}}
+\end{equation}
+où $\tau = \exp(\text{logit\_scale})$ et les probabilités s'obtiennent par Softmax : $\mathbf{p} = \text{softmax}(\mathbf{z})$.
+
+\subsection{Prétraitement Anti-Troncature de Tête \& Lissage Temporel}
+Une analyse diagnostique sur \texttt{MOT17-13} a révélé que le \emph{center-crop} carré par défaut de \texttt{CLIPProcessor} découpait la tête et le visage des piétons sur les boîtes verticales étroites ($h_{px} > 1{,}4 \cdot w_{px}$), induisant des confusions entre hommes en manteau et femmes. PRADAS corrige ce phénomène par trois mécanismes :
+\begin{enumerate}
+    \item \textbf{Recadrage 72\,\% supérieur + Letterbox carré gris :} Pour les silhouettes verticales, seuls les $72\%$ supérieurs (tête, visage, épaules, buste) sont conservés puis inscrits dans un canevas carré gris neutre $(128,128,128)$, préservant intégralement la tête.
+    \item \textbf{Porte qualité \& marge minimale :} Seuls les crops vérifiant $h_{px} \ge 100\text{ px}$ et $w_{px} \ge 36\text{ px}$ sont classifiés. Une catégorie n'est assignée que si $p_{\max} \ge 0{,}55$ \textbf{et} la marge $(p_{(1)} - p_{(2)}) \ge 0{,}15$ ; sinon le piéton reste prudemment \texttt{INCONNU} ($1{,}70\text{ m}$).
+    \item \textbf{Vote temporel par \texttt{track\_id} :} Chaque piste est ré-évaluée toutes les $12$ trames jusqu'à $5$ échantillons maximum, en moyennant les vecteurs de probabilités ($\bar{\mathbf{p}}_k = \frac{1}{k}\sum_{j=1}^k \mathbf{p}_j$). Une fois stabilisée, la classification coûte $0\text{ ms}$ sur les trames suivantes.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/mot17_cascade_annotated.jpg}
+\caption{Sortie annotée en direct de PRADAS v2.1 sur \texttt{MOT17-13.mp4} (trame \#15) : 17 piétons actifs sans boîtes fantômes, tag \texttt{[HOMME]} sur le piéton net au premier plan (\texttt{ID:3}, $13{,}0\text{ m}$) et étiquetage prudent des piétons lointains.}
+\label{fig:mot17_cascade}
+\end{figure}
+
+% -------------------------------------------------------------------------
+% SECTION 8 : ESTIMATION DE PROFONDEUR & GÉOMÉTRIE OPTIQUE
 % -------------------------------------------------------------------------
 \section{Perception de Profondeur Monoculaire et Géométrie Projective}
 
@@ -522,54 +579,56 @@ Pour convertir la hauteur en pixels d'une boîte englobante en une distance mét
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[scale=1.0]
-    % Optical axis
-    \draw[dashed, gray] (-4,0) -- (6,0) node[right] {Axe Optique ($Z$)};
-    
-    % Lens/Pin-hole
-    \draw[thick, line width=1.5pt] (0,-2) -- (0,2) node[above] {Plan Focal / Centre Optique $O$};
-    
-    % Real Pedestrian
-    \draw[thick, pradasblue, line width=2pt] (4,-1.7) -- (4,1.7) node[midway, right] {Piéton Réel ($H_{real} \approx 1.70\text{ m}$)};
-    \draw (4,-1.7) node[below] {Pied};
-    \draw (4,1.7) node[above] {Tête};
-    
-    % Image Plane (Virtual)
-    \draw[thick, pradasgreen, line width=2pt] (-2,-0.85) -- (-2,0.85) node[midway, left] {Capteur ($h_{px}$)};
-    
-    % Light Rays
-    \draw[line width=1pt, red!70!black] (4,1.7) -- (-2,-0.85);
-    \draw[line width=1pt, red!70!black] (4,-1.7) -- (-2,0.85);
-    
-    % Distances
-    \draw[<->, thick] (0,-2.3) -- (4,-2.3) node[midway, below] {Distance Métrique $Z$};
-    \draw[<->, thick] (-2,-2.3) -- (0,-2.3) node[midway, below] {Distance Focale $f_y$};
-\end{tikzpicture}
-\caption{Modélisation sténopé reliant la hauteur focale, la taille réelle et la taille sur le capteur.}
+\includegraphics[width=0.92\textwidth]{figures/modele_stenope_distance.png}
+\caption{Modélisation géométrique du modèle projectif sténopé reliant distance focale $f_y$, hauteur sur capteur $h_{px}$, hauteur réelle $H_{\text{réel}}$ et distance caméra--piéton $Z$.}
 \label{fig:pinhole}
 \end{figure}
 
 Par application directe du théorème de Thalès dans les triangles semblables :
 \begin{equation}
-    \frac{h_{px}}{f_y} = \frac{H_{real}}{Z} \implies Z = \frac{f_y \cdot H_{real}}{h_{px}}
+    \frac{h_{px}}{f_y} = \frac{H_{\text{réel}}}{Z} \implies Z = \frac{f_y \cdot H_{\text{réel}}}{h_{px}}
 \end{equation}
 où :
 \begin{itemize}
-    \item $H_{real} = 1.70\text{ m}$ est la hauteur moyenne standard d'un adulte selon les normes ISO ADAS.
+    \item $H_{\text{réel}}$ est la hauteur anthropométrique du piéton (en mètres).
     \item $h_{px} = y_2 - y_1$ est la hauteur en pixels de la boîte englobante.
-    \item $f_y = \frac{H_{image}}{2 \cdot \tan(\frac{FOV_v}{2})}$ est la distance focale verticale effective ($FOV_v \approx 45^\circ$).
+    \item $f_y = 0{,}9 \cdot H_{\text{image}}$ est la distance focale verticale effective.
 \end{itemize}
 
-\subsection{Fusion Hybride avec MiDaS (Zero-Shot Monocular Depth)}
-En complément, le réseau convolutionnel/vision-transformer **MiDaS** produit une carte de profondeur relative inverse dense :
+\subsection{Sensibilité à la Taille Réelle, Hauteur Adaptative et Invariance du TTC}
+L'utilisation d'une hauteur constante $H_{\text{fixe}} = 1{,}70\text{ m}$ introduit une erreur proportionnelle :
 \begin{equation}
-    d_{rel}(u, v) \in [0, 1] \quad \text{avec } 1 \equiv \text{très proche, } 0 \equiv \text{infini}
+    \frac{Z_{\text{est}}}{Z_{\text{vraie}}} = \frac{H_{\text{fixe}}}{H_{\text{réelle}}}
 \end{equation}
-Pour chaque piéton, nous extrayons la médiane de la profondeur relative sur un masque rétréci de $20\%$ (*ROI shrinkage*) afin d'éviter d'échantillonner le fond ou le bitume :
+Si l'erreur est négligeable pour un homme adulte moyen au Maroc ($1{,}718\text{ m} \Rightarrow \approx 1\%$) et modérée pour une femme ($1{,}592\text{ m} \Rightarrow +6{,}8\%$), un enfant de $1{,}40\text{ m}$ subit une surestimation dangereuse de $\mathbf{+21{,}4\%}$ ($10\text{ m}$ estimés à $12{,}1\text{ m}$). PRADAS résout ce biais par deux propriétés complémentaires :
+\begin{enumerate}
+    \item \textbf{Hauteur sténopé adaptative par catégorie Stage 2 :}
+    \begin{equation}
+        H_{\text{réel}}(c) = \begin{cases}
+            1{,}72\text{ m} & \text{si } c = \texttt{HOMME} \\
+            1{,}59\text{ m} & \text{si } c = \texttt{FEMME} \\
+            1{,}30\text{ m} & \text{si } c = \texttt{ENFANT} \\
+            1{,}70\text{ m} & \text{si } c = \texttt{INCONNU}
+        \end{cases}
+    \end{equation}
+    \item \textbf{Invariance d'échelle du Time-To-Collision :} En posant $\alpha = H_{\text{fixe}} / H_{\text{réelle}}$, le facteur $\alpha$ se simplifie exactement dans le calcul cinématique du TTC :
+    \begin{equation}
+        TTC_{\text{est}} = \frac{\alpha Z_{\text{vraie}}}{-\alpha \dot{Z}_{\text{vraie}}} = \frac{Z_{\text{vraie}}}{-\dot{Z}_{\text{vraie}}} = TTC_{\text{réel}}
+    \end{equation}
+\end{enumerate}
+
+\subsection{Correction de Troncature Gros Plan et Fusion Hybride MiDaS Adaptative}
+En complément, le réseau \textbf{MiDaS} produit une carte de profondeur relative inverse dense $d_{rel}(u, v) \in [0, 1]$ dont la médiane sur un masque rétréci de $20\%$ (\emph{ROI shrinkage}) fournit une estimation $d_{rel\_m} = 0{,}8 + (1 - d_{ped}) \cdot 22{,}0$.
+
+Toutefois, lorsqu'un piéton se trouve en \textbf{gros plan immédiat} (par exemple devant une webcam ou juste devant le pare-chocs), ses jambes sont coupées par le bord inférieur ($y_2 \ge 0{,}94 \cdot H_{\text{image}}$) avec un ratio largeur/hauteur élevé ($\text{aspect} = w_{px}/h_{px} > 0{,}60$), et la normalisation globale $[0, 1]$ de MiDaS se dégrade. PRADAS applique alors :
 \begin{equation}
-    d_{ped} = \text{médiane}\left( d_{rel}(u, v) \right) \quad \text{pour } (u, v) \in B_{shrink}
+    H_{\text{eff}} = H_{\text{réel}}(c) \cdot \text{clamp}\left(\frac{0{,}45}{\text{aspect}},\, 0{,}28,\, 1{,}0\right), \qquad d_{\text{geom}} = \frac{f_y \cdot H_{\text{eff}}}{h_{px}}
 \end{equation}
-La distance finale fusionnée offre une robustesse remarquable, même lorsque le piéton est accroupi ou assis (cas où la seule hauteur de boîte $h_{px}$ sous-estimerait la proximité).
+et un poids de fusion MiDaS adaptatif $w_{\text{MiDaS}}$ qui s'annule en gros plan ($w_{\text{MiDaS}} = 0$ si $h_{px}/H_{\text{image}} \ge 0{,}55$ ou $d_{\text{geom}} \le 1{,}8\text{ m}$) puis croît linéairement jusqu'à $0{,}40$ au-delà de $5{,}0\text{ m}$ :
+\begin{equation}
+    Z = (1 - w_{\text{MiDaS}}) \cdot d_{\text{geom}} + w_{\text{MiDaS}} \cdot d_{rel\_m}
+\end{equation}
+Cette correction ramène la distance mesurée en gros plan webcam de $7{,}2\text{ m}$ à $\mathbf{0{,}6\text{--}0{,}9\text{ m}}$, déclenchant immédiatement l'alerte \texttt{CRITICAL\_PROXIMITY (<2m)}.
 
 % -------------------------------------------------------------------------
 % SECTION 8 : ÉVALUATION DU RISQUE, TTC & FREINAGE D'URGENCE (AEB)
@@ -595,7 +654,7 @@ Un piéton se trouvant à $5\text{ mètres}$ sur le trottoir ne présente pas le
 \begin{equation}
     \Omega_{danger} = \text{Polygone}\Big( (x_1, y_1), (x_2, y_2), (x_3, y_3), (x_4, y_4) \Big)
 \end{equation}
-Le test d'appartenance d'un piéton de base $(x_{ped}, y_{ped})$ au polygone repose sur l'algorithme de **Ray-Casting** (basé sur le théorème de la courbe de Jordan). Soit un rayon horizontal infini partant de $(x_0, y_0)$ vers la droite :
+Le test d'appartenance d'un piéton de base $(x_{ped}, y_{ped})$ au polygone repose sur l'algorithme de \textbf{Ray-Casting} (basé sur le théorème de la courbe de Jordan). Soit un rayon horizontal infini partant de $(x_0, y_0)$ vers la droite :
 \begin{equation}
     \text{Nombre d'intersections } I = \sum_{k=1}^{M} \mathbb{I}\left( \text{Segment}(V_k, V_{k+1}) \cap \text{Rayon}(x_0, y_0) \neq \emptyset \right)
 \end{equation}
@@ -624,7 +683,8 @@ Les fonctions de pénalité sont bornées et non-linéaires :
 \begin{itemize}
     \item \textbf{RISQUE FAIBLE ($R < 0.40$) :} Véhicule en vitesse de croisière régulée ($50\text{ km/h}$). Témoin vert de veille.
     \item \textbf{RISQUE MODÉRÉ ($0.40 \le R < 0.70$) :} Décélération préventive ($v \to 25\text{ km/h}$). Bannière jaune et pré-charge des étriers de freins.
-    \item \textbf{RISQUE CRITIQUE ($R \ge 0.70$ ou $TTC < 2.5\text{ s}$) :} Déclenchement instantané de l'**AEB** (Freinage d'urgence maximal à $-8.0\text{ m/s}^2$), alarme sonore continue à $880\text{ Hz}$ et bannière rouge HUD clignotante.
+    \item \textbf{RISQUE CRITIQUE ($R \ge 0.70$ ou $TTC < 2.5\text{ s}$) :} Déclenchement instantané de l'\textbf{AEB} (Freinage d'urgence maximal à $-8.0\text{ m/s}^2$), alarme sonore continue à $880\text{ Hz}$ et bannière rouge HUD clignotante.
+    \item \textbf{PRIORITÉ ENFANT (Euro NCAP Child VRU) :} Lorsqu'un piéton est classifié \texttt{ENFANT}, le seuil critique de TTC est anticipé à $3{,}5\text{ s}$ (\texttt{CHILD\_CRITICAL\_TTC}) et un bonus de prudence $+0{,}15$ (\texttt{VULNERABLE\_CHILD\_PRIORITY}) est ajouté dès que l'enfant approche la zone de danger ou se situe à moins de $8{,}0\text{ m}$.
 \end{itemize}
 \end{tcolorbox}
 
@@ -638,16 +698,16 @@ Afin d'éviter tout blocage de l'interface utilisateur lors des calculs d'infér
 \begin{itemize}
     \item \textbf{Thread d'Inférence d'Arrière-Plan (\texttt{PipelineService}) :} Capture les flux vidéo (OpenCV DirectShow pour webcam ou fichiers vidéo MP4), exécute le modèle de réseau de neurones YOLOv11s et encode les images annotées en JPEG dans un tampon mémoire partagé protégé par verrou atomique (\texttt{threading.Lock}).
     \item \textbf{Serveur Asynchrone FastAPI + Uvicorn :}
-    Fournit un point d'accès de streaming vidéo multipart (\texttt{/video\_feed}) au format MJPEG ($1280\times 720$) et gère un canal de communication bidirectionnel **WebSocket** (\texttt{/ws/alerts}) diffusant la télémétrie complète à chaque trame.
+    Fournit un point d'accès de streaming vidéo multipart (\texttt{/video\_feed}) au format MJPEG ($1280\times 720$) et gère un canal de communication bidirectionnel \textbf{WebSocket} (\texttt{/ws/alerts}) diffusant la télémétrie complète (FPS, latence en ms, vitesse, TTC, compteurs par catégorie et liste des piétons) à chaque trame.
 \end{itemize}
 
-\subsection{Interface du Cockpit Automobile (Digital Cockpit HUD)}
+\subsection{Interface du Cockpit Automobile (Digital Cockpit HUD v2.1)}
 L'interface utilisateur a été conçue selon les chartes ergonomiques des cockpits de véhicules autonomes (Tesla Vision, Audi Virtual Cockpit) :
 \begin{enumerate}
     \item \textbf{Tachymètre Circulaire Dynamique :} Affiche la vitesse du véhicule calculée par le simulateur cinématique en réponse aux alertes de collision.
     \item \textbf{Radar de Proximité 2D Polaire :} Représente le véhicule hôte en vue du dessus et projette chaque piéton détecté sous forme de cible lumineuse (vert, orange, rouge) avec son identifiant et sa distance exacte.
-    \item \textbf{Afficheur TTC \& Bannière FCW (*Forward Collision Warning*) :} Indique en temps réel le temps avant impact et émet des bips sonores stridents via l'API Web Audio dès franchissement du seuil critique.
-    \item \textbf{Liste Télémétrique Piétons :} Décompose chaque piéton visible, sa distance, sa probabilité de risque et son statut vis-à-vis du couloir de trajectoire.
+    \item \textbf{Afficheur TTC \& Bannière FCW (\emph{Forward Collision Warning}) :} Indique en temps réel le temps avant impact et émet des bips sonores stridents via l'API Web Audio dès franchissement du seuil critique.
+    \item \textbf{Télémétrie Piétons \& Catégories Live :} Affiche le décompte instantané (\texttt{HOMME} / \texttt{FEMME} / \texttt{ENFANT}), la hauteur adaptative $H$, la distance, le TTC, la latence d'inférence ainsi qu'un interrupteur \emph{« Classifier H/F/Enfant »}.
 \end{enumerate}
 
 \begin{figure}[H]
@@ -658,8 +718,8 @@ L'interface utilisateur a été conçue selon les chartes ergonomiques des cockp
 \end{subfigure}
 \hfill
 \begin{subfigure}[b]{0.48\textwidth}
-    \includegraphics[width=\textwidth]{figures/cockpit_day_mot17.jpg}
-    \caption{Détection en environnement urbain de jour (MOT17-13).}
+    \includegraphics[width=\textwidth]{figures/cockpit_v2_cascade.jpg}
+    \caption{Cockpit v2.1 Cascade : tag \texttt{[HOMME]}, barre H/F/Enfant et latence.}
 \end{subfigure}
 
 \vspace{0.3cm}
@@ -669,10 +729,10 @@ L'interface utilisateur a été conçue selon les chartes ergonomiques des cockp
 \end{subfigure}
 \hfill
 \begin{subfigure}[b]{0.48\textwidth}
-    \includegraphics[width=\textwidth]{figures/webcam_detection.jpg}
-    \caption{Test en direct sur webcam PC et radar temps réel.}
+    \includegraphics[width=\textwidth]{figures/mot17_cascade_annotated.jpg}
+    \caption{Flux urbain de jour propre (MOT17-13, 17 piétons, 0 boîte fantôme).}
 \end{subfigure}
-\caption{Captures d'écran de l'interface Cockpit Numérique de PRADAS dans différentes conditions opérationnelles.}
+\caption{Captures d'écran du Cockpit Numérique PRADAS v2.1 dans différentes conditions opérationnelles.}
 \label{fig:cockpit_screens}
 \end{figure}
 
@@ -682,11 +742,11 @@ L'interface utilisateur a été conçue selon les chartes ergonomiques des cockp
 \section{Conclusion Générale et Perspectives de Recherche}
 
 \subsection{Bilan du Projet}
-Le projet **PRADAS** a permis d'établir une passerelle concrète et rigoureuse entre la théorie mathématique de l'optimisation en apprentissage profond et les exigences opérationnelles critiques de l'industrie automobile. 
+Le projet \textbf{PRADAS v2.1} a permis d'établir une passerelle concrète et rigoureuse entre la théorie mathématique de l'optimisation en apprentissage profond et les exigences opérationnelles critiques de l'industrie automobile.
 
-Grâce à une stratégie d'entraînement conjoint sur **CrowdHuman** et **MOT17**, une fonction de perte composite ($CIoU + DFL + BCE$) et un calibrage fin de la descente de gradient par **AdamW** avec extinction progressive de la mosaïque, le modèle de détection atteint une précision record de $\mathbf{90.09\%}$ mAP50 et un rappel de $\mathbf{82.05\%}$. 
+Grâce à une stratégie d'entraînement conjoint sur \textbf{CrowdHuman} et \textbf{MOT17}, une fonction de perte composite ($CIoU + DFL + BCE$) et un calibrage fin de la descente de gradient par \textbf{AdamW} avec extinction progressive de la mosaïque, le détecteur atteint $\mathbf{90.09\%}$ mAP@0.5 et un rappel de $\mathbf{82.05\%}$.
 
-L'intégration d'un suivi multi-objets synchronisé, de la géométrie optique projective et du calcul du Time-To-Collision a abouti à un prototype complet capable de visualiser, anticiper et freiner automatiquement face aux piétons, validé par **123 tests unitaires automatisés** et un code source intégralement archivé sous Git.
+L'ajout de l'\textbf{architecture Cascade Stage 2 (TinyCLIP)} avec recadrage haut du corps en \emph{letterbox} carré, débiaisage a priori et vote temporel par piste, couplé à la géométrie optique sténopé adaptative (avec correction gros plan), à la priorité enfant Euro NCAP et au Cockpit Numérique temps réel, a abouti à un système complet validé par \textbf{132 tests unitaires automatisés} sous \texttt{pytest} et archivé sous Git.
 
 \subsection{Perspectives d'Évolution}
 Plusieurs axes de recherche prometteurs peuvent prolonger ce travail :
@@ -724,6 +784,12 @@ Z. Zheng, P. Wang, W. Liu, J. Li, R. Ye, D. Ren, \emph{Distance-IoU Loss: Faster
 
 \bibitem{dfl}
 X. Li, C. Lv, W. Wang, G. Li, L. Yang, J. Yang, \emph{Generalized Focal Loss: Learning Qualified and Distributed Bounding Boxes for Dense Object Detection}, NeurIPS, 2020.
+
+\bibitem{clip}
+A. Radford, J. W. Kim, C. Hallacy, A. Ramesh, G. Goh, et al., \emph{Learning Transferable Visual Models From Natural Language Supervision (CLIP)}, ICML, 2021.
+
+\bibitem{tinyclip}
+K. Wu, H. Peng, Z. Zhou, B. Xiao, M. Liu, L. Yuan, H. Xuan, M. Valenzuela, X. S. Chen, X. Wang, H. Chao, H. Hu, \emph{TinyCLIP: CLIP Distillation via Affinity Mimicking and Weight Inheritance}, ICCV, 2023.
 
 \bibitem{euroncap}
 Euro NCAP, \emph{Test Protocol - AEB / LSS VRU systems (Version 4.3)}, European New Car Assessment Programme, 2023.

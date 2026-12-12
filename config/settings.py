@@ -150,6 +150,26 @@ class VideoConfig:
 
 
 @dataclass
+class AttributeConfig:
+    """Stage 2 pedestrian attribute classification settings (Homme / Femme / Enfant)."""
+    enabled: bool = field(default_factory=lambda: _get_env_bool("ATTRIBUTE_CLASSIFIER_ENABLED", True))
+    model_name: str = field(default_factory=lambda: _get_env("ATTRIBUTE_MODEL", "wkcn/TinyCLIP-ViT-40M-32-Text-19M-LAION400M"))
+    min_crop_height: int = field(default_factory=lambda: _get_env_int("ATTR_MIN_CROP_HEIGHT", 100))
+    min_crop_width: int = 36
+    confidence_threshold: float = field(default_factory=lambda: _get_env_float("ATTR_CONF_THRESHOLD", 0.55))
+    min_margin: float = 0.15
+    reclassify_interval: int = 12
+    max_samples_per_track: int = 5
+    batch_size: int = 8
+    height_homme_m: float = 1.72
+    height_femme_m: float = 1.59
+    height_enfant_m: float = 1.30
+    height_default_m: float = 1.70
+    child_risk_boost: float = 0.15
+    child_ttc_warning_s: float = 3.5
+
+
+@dataclass
 class APIConfig:
     """API server settings."""
     host: str = field(default_factory=lambda: _get_env("API_HOST", "0.0.0.0"))
@@ -172,6 +192,7 @@ class Settings:
     risk: RiskConfig = field(default_factory=RiskConfig)
     night_enhancement: NightEnhancementConfig = field(default_factory=NightEnhancementConfig)
     video: VideoConfig = field(default_factory=VideoConfig)
+    attributes: AttributeConfig = field(default_factory=AttributeConfig)
     api: APIConfig = field(default_factory=APIConfig)
 
     def resolve_device(self) -> str:
