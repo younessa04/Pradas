@@ -34,13 +34,13 @@ class PipelineService:
 
         self._is_running = False
         self._current_source = "0"
-        self._current_model = "models/best_v2.pt"
+        self._current_model = "models/best_v3.pt"
         self._fps = 0.0
         self._frame_index = 0
         self._total_frames = 0
         self._highest_risk = "NONE"
         self._lowest_ttc: Optional[float] = None
-        self._simulated_speed_kmh = 48.0
+        self._simulated_speed_kmh = 0.0
 
         self._latest_jpeg: Optional[bytes] = None
         self._latest_telemetry: Dict[str, Any] = {}
@@ -102,17 +102,24 @@ class PipelineService:
         models_dir = root / "models"
         available = []
 
+        if (models_dir / "best_v3.pt").exists():
+            available.append({
+                "id": "models/best_v3.pt",
+                "name": "YOLO26s — best_v3.pt (CrowdHuman + MOT17 — Recommandé, 91.95% mAP)",
+                "recommended": True
+            })
+
         if (models_dir / "best_v2.pt").exists():
             available.append({
                 "id": "models/best_v2.pt",
-                "name": "YOLOv11s — best_v2.pt (CrowdHuman + MOT17 — Recommandé, 90.1% mAP)",
-                "recommended": True
+                "name": "YOLOv11s — best_v2.pt (CrowdHuman + MOT17, 90.09% mAP)",
+                "recommended": not (models_dir / "best_v3.pt").exists()
             })
 
         if (models_dir / "best.pt").exists():
             available.append({
                 "id": "models/best.pt",
-                "name": "YOLOv8s — best.pt (CrowdHuman seul, 86.8% mAP)",
+                "name": "YOLOv8s — best.pt (CrowdHuman seul, 86.80% mAP)",
                 "recommended": False
             })
 
@@ -128,7 +135,7 @@ class PipelineService:
     def start(
         self,
         source: str = "0",
-        model: str = "models/best_v2.pt",
+        model: str = "models/best_v3.pt",
         confidence: float = 0.25,
         imgsz: int = 960,
         frame_skip: int = 1,
@@ -171,6 +178,7 @@ class PipelineService:
             self._is_running = False
             self._highest_risk = "NONE"
             self._lowest_ttc = None
+            self._simulated_speed_kmh = 0.0
             self._latest_jpeg = None
             if self._pipeline:
                 self._pipeline.reset()
@@ -243,7 +251,9 @@ class PipelineService:
                 return
 
             frame_idx = 0
-            base_speed = 50.0
+            base_speed = 0.0
+            max_urban_speed = 60.0
+            prev_gray_small = None
 
             # Ensure clean state for new session (no leftover tracks from previous video/webcam)
             pipeline.reset()
@@ -255,6 +265,8 @@ class PipelineService:
                         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                         pipeline.reset()
                         frame_idx = 0
+                        base_speed = 0.0
+                        prev_gray_small = None
                         continue
                     else:
                         logger.info("End of video stream.")
@@ -263,6 +275,13 @@ class PipelineService:
                 frame_idx += 1
                 if frame_skip > 1 and (frame_idx % frame_skip) != 0:
                     continue
+
+                # Estimate inter-frame visual motion intensity (lightweight grayscale diff)
+                curr_gray_small = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (160, 90))
+                motion_score = 0.0
+                if prev_gray_small is not None:
+                    motion_score = float(np.mean(cv2.absdiff(curr_gray_small, prev_gray_small)))
+                prev_gray_small = curr_gray_small
 
                 # Run PRADAS pipeline processing with synchronized frame index
                 annotated, assessments, current_idx = pipeline.process_frame(frame, frame_index=frame_idx)
@@ -293,15 +312,24 @@ class PipelineService:
                         if lowest_ttc is None or a.ttc_seconds < lowest_ttc:
                             lowest_ttc = a.ttc_seconds
 
-                # Simulated adaptive vehicle speed (AEB reaction)
+                # Simulated adaptive vehicle speed (starts at 0 km/h, ramps up with motion up to 60 km/h urban limit)
                 if highest_risk == "HIGH" or (lowest_ttc is not None and lowest_ttc < 2.5):
-                    # Hard Braking!
-                    base_speed = max(0.0, base_speed - 8.0)
+                    # Hard AEB Braking!
+                    base_speed = max(0.0, base_speed - 10.0)
                 elif highest_risk == "MEDIUM":
-                    base_speed = max(25.0, base_speed - 2.0)
+                    # Preventive slowdown capped at 30 km/h
+                    if base_speed > 30.0:
+                        base_speed = max(30.0, base_speed - 3.0)
+                    elif motion_score >= 2.0:
+                        base_speed = min(30.0, base_speed + 1.5)
                 else:
-                    # Accelerate back to cruising speed
-                    base_speed = min(50.0, base_speed + 1.5)
+                    if motion_score >= 2.0:
+                        # Progressive acceleration proportional to visual motion up to 60 km/h (urban limit)
+                        accel_step = min(4.0, max(1.5, motion_score * 0.25))
+                        base_speed = min(max_urban_speed, base_speed + accel_step)
+                    else:
+                        # Gently coast down when scene is stationary
+                        base_speed = max(0.0, base_speed - 1.5)
 
                 # Compress annotated frame to JPEG
                 if annotated is not None:

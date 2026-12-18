@@ -103,9 +103,9 @@
     \begin{minipage}{0.48\textwidth}
         \begin{flushright} \large
             \emph{Projet de Recherche :}\\
-            \textbf{PRADAS v2.1 — 2026}\\
-            \small Architecture : YOLOv11s + TinyCLIP + MiDaS + ByteTrack\\
-            \small Datasets : CrowdHuman + MOT17 Joint
+            \textbf{PRADAS v3.0 — 2026}\\
+            \small Architecture : YOLO26s / YOLOv11s + TinyCLIP + MiDaS + ByteTrack\\
+            \small Datasets : CrowdHuman + MOT17 Joint (377\,712 instances)
         \end{flushright}
     \end{minipage}
     
@@ -128,14 +128,14 @@
 
 Le présent rapport documente la conception intégrale, la modélisation mathématique, l'optimisation par apprentissage profond et le déploiement opérationnel de \textbf{PRADAS} (\emph{Pedestrian Risk-Aware Driver Assistance System}). Développé dans le cadre des systèmes avancés d'aide à la conduite (ADAS) et aligné avec les standards Euro NCAP relatifs au freinage autonome d'urgence piéton (\emph{AEB Pedestrian}), PRADAS répond à une contrainte critique : \textbf{percevoir, catégoriser, localiser et anticiper les trajectoires de piétons dans des environnements urbains complexes, de jour comme de nuit}.
 
-Sur le plan de l'apprentissage profond, le détecteur repose sur une architecture \textbf{YOLOv11s} entraînée conjointement sur les bases massives \textbf{CrowdHuman} et \textbf{MOT17} (résolution $1280\times 1280$, optimisation AdamW, ordonnanceur Cosine Annealing, détection multi-échelle C3k2/SPPF). L'entraînement conjoint atteint un score de précision moyenne $\mathbf{mAP_{50} = 90.09\%}$, un rappel de $\mathbf{82.05\%}$ et un $F_1$-score de $\mathbf{84.35\%}$ (gain de $+3.29\%$ sur le mAP50 et $+3.60\%$ sur le rappel vs v1).
+Sur le plan de l'apprentissage profond, le détecteur a évolué d'une baseline \textbf{YOLOv8s} (v1, $86.80\%$ mAP@0.5) vers \textbf{YOLOv11s} (v2, $90.09\%$ mAP@0.5), puis vers l'architecture de dernière génération \textbf{YOLO26s} (\emph{NMS-Free}, sans DFL, optimiseur \textbf{MuSGD}) entraînée conjointement sur \textbf{CrowdHuman} et \textbf{MOT17} ($377\,712$ instances, résolution $1280\times 1280$, $53$ époques). À son époque optimale (Époque $41$), le modèle final \texttt{best\_v3.pt} atteint un score de précision moyenne $\mathbf{mAP_{50} = 91.95\%}$, un $\mathbf{mAP_{50:95} = 63.85\%}$ ($+6.02\text{ pts}$ vs v2), une précision de $\mathbf{88.75\%}$, un rappel de $\mathbf{84.21\%}$ et un $F_1$-score de $\mathbf{86.42\%}$.
 
 Une \textbf{architecture Cascade (Stage 2)} fondée sur \textbf{TinyCLIP} (\texttt{ViT-40M-32-Text-19M-LAION400M}) complète la détection sans en altérer le rappel (\emph{Safety-First}) afin de classifier chaque piéton suivi en \textbf{Homme}, \textbf{Femme} ou \textbf{Enfant} (avec débiaisage a priori, recadrage haut du corps en \emph{letterbox} carré et lissage temporel par piste). Cette catégorisation permet d'adapter dynamiquement la taille anthropométrique $H_{\text{réel}}$ dans le modèle sténopé ($1{,}72\text{ m}$ / $1{,}59\text{ m}$ / $1{,}30\text{ m}$), de corriger la troncature en gros plan et d'activer une priorité de sécurité enfant conforme Euro NCAP. L'ensemble est déployé dans un \textbf{Cockpit Numérique Automobile} (FastAPI, WebSockets, flux MJPEG basse latence) et validé par \textbf{132 tests unitaires automatisés}.
 
 \vspace{0.5cm}
-\begin{tcolorbox}[colback=teal!5, colframe=teal!60!black, title=Faits Marquants \& Performances (PRADAS v2.1)]
+\begin{tcolorbox}[colback=teal!5, colframe=teal!60!black, title=Faits Marquants \& Performances (PRADAS v3.0)]
 \begin{itemize}
-    \item \textbf{Détection Stage 1 :} YOLOv11s Joint Training (Poids : \texttt{best\_v2.pt}, $90.09\%$ mAP@0.5, $82.05\%$ Rappel).
+    \item \textbf{Détection Stage 1 (v3 Final) :} YOLO26s NMS-Free Joint Training (Poids : \texttt{best\_v3.pt}, Époque 41, $\mathbf{91.95\%}$ mAP@0.5, $\mathbf{63.85\%}$ mAP@0.5:0.95, $\mathbf{88.75\%}$ Précision, $\mathbf{84.21\%}$ Rappel, $\mathbf{86.42\%}$ F1).
     \item \textbf{Classification Cascade Stage 2 :} TinyCLIP Zero-Shot (\texttt{HOMME} / \texttt{FEMME} / \texttt{ENFANT}) avec recadrage 72\,\% + letterbox carré, débiaisage a priori et mise en cache temporelle par \texttt{track\_id}.
     \item \textbf{Distance Sténopé Adaptative \& Gros Plan :} Hauteur $H_{\text{réel}}(c)$ dynamique, correction de troncature bas d'écran et fusion MiDaS adaptative.
     \item \textbf{Résolution des Artéfacts Temporels :} Élimination intégrale des boîtes fantômes par synchronisation séquentielle stricte ($t_{last} = t_{curr}$).
@@ -427,25 +427,25 @@ Pour obtenir un modèle ADAS véritablement robuste, nous avons fusionné deux d
     \item \textbf{MOT17 (Multiple Object Tracking) :} $14$ séquences vidéo filmées par des caméras embarquées et urbaines ($1920\times 1080$). Il enseigne au réseau la cinématique de conduite, le flou de bougé (\emph{motion blur}) et les variations de perspective routière.
 \end{itemize}
 
-\subsection{Résultats Comparatifs : Modèle v1 vs Modèle v2}
-Le tableau~\ref{tab:comparison} synthétise les métriques quantitatives extraites directement des checkpoints de poids \texttt{best.pt} (v1) et \texttt{best\_v2.pt} (v2).
+\subsection{Résultats Comparatifs : Modèle v1 vs Modèle v2 vs Modèle v3 (YOLO26s)}
+Le tableau~\ref{tab:comparison} synthétise les métriques quantitatives extraites directement des checkpoints de poids \texttt{best.pt} (v1, YOLOv8s), \texttt{best\_v2.pt} (v2, YOLOv11s) et du modèle final \texttt{best\_v3.pt} (v3, YOLO26s NMS-Free, Époque 41 sur 53 époques, $377\,712$ instances, durée totale $11\text{h}\,16\text{m}$ sur double GPU T4).
 
 \begin{table}[H]
 \centering
-\caption{Comparaison des performances : Modèle initial v1 vs Modèle final conjoint v2.}
+\caption{Comparaison des performances : v1 (YOLOv8s) vs v2 (YOLOv11s) vs v3 (YOLO26s NMS-Free, Époque 41).}
 \label{tab:comparison}
 \resizebox{\textwidth}{!}{
-\begin{tabular}{lcccc}
+\begin{tabular}{lccccc}
 \toprule
-\textbf{Métrique d'Évaluation} & \textbf{v1 (YOLOv8s CrowdHuman)} & \textbf{v2 (YOLOv11s Joint)} & \textbf{Gain Absolu} & \textbf{Amélioration} \\
+\textbf{Métrique d'Évaluation} & \textbf{v1 (YOLOv8s)} & \textbf{v2 (YOLOv11s)} & \textbf{v3 (YOLO26s Ép.41)} & \textbf{Gain v3 vs v2} & \textbf{Gain v3 vs v1} \\
 \midrule
-$\mathbf{mAP_{50}}$ (IoU = 0.5) & $86.80\,\%$ & $\mathbf{90.09\,\%}$ & $+3.29\,\%$ & \textbf{Excellente} \\
-$\mathbf{mAP_{50:95}}$ (IoU = 0.5:0.95) & $54.37\,\%$ & $\mathbf{57.83\,\%}$ & $+3.46\,\%$ & \textbf{Très Significative} \\
-\textbf{Précision} ($Precision$) & $86.08\,\%$ & $\mathbf{86.79\,\%}$ & $+0.71\,\%$ & Faux Positifs Réduits \\
-\textbf{Rappel} ($Recall$) & $78.45\,\%$ & $\mathbf{82.05\,\%}$ & $+3.60\,\%$ & Faux Négatifs Éliminés \\
-$\mathbf{F_1}$\textbf{-Score} & $82.09\,\%$ & $\mathbf{84.35\,\%}$ & $+2.26\,\%$ & Équilibre Optimal \\
-\textbf{Perte Validation Boîte} & $1.2101$ & $\mathbf{1.1917}$ & $-0.0184$ & Meilleur Cadrage \\
-\textbf{Perte Validation Classe} & $0.6644$ & $\mathbf{0.6355}$ & $-0.0289$ & Meilleure Discrimination \\
+$\mathbf{mAP_{50}}$ (IoU = 0.5) & $86.80\,\%$ & $90.09\,\%$ & $\mathbf{91.95\,\%}$ & $+1.86\text{ pts}$ & $\mathbf{+5.15\text{ pts}}$ \\
+$\mathbf{mAP_{50:95}}$ (IoU = 0.5:0.95) & $54.37\,\%$ & $57.83\,\%$ & $\mathbf{63.85\,\%}$ & $\mathbf{+6.02\text{ pts}}$ & $\mathbf{+9.48\text{ pts}}$ \\
+\textbf{Précision} ($Precision$) & $86.08\,\%$ & $86.79\,\%$ & $\mathbf{88.75\,\%}$ & $+1.96\text{ pts}$ & $+2.67\text{ pts}$ \\
+\textbf{Rappel} ($Recall$) & $78.45\,\%$ & $82.05\,\%$ & $\mathbf{84.21\,\%}$ & $+2.16\text{ pts}$ & $\mathbf{+5.76\text{ pts}}$ \\
+$\mathbf{F_1}$\textbf{-Score} & $82.09\,\%$ & $84.35\,\%$ & $\mathbf{86.42\,\%}$ & $+2.07\text{ pts}$ & $+4.33\text{ pts}$ \\
+\textbf{Perte Validation Boîte} & $1.2101$ & $1.1917$ & $\mathbf{1.1189}$ & $-0.0728$ & $-0.0912$ \\
+\textbf{Perte Validation Classe} & $0.6644$ & $0.6355$ & $\mathbf{0.6262}$ & $-0.0093$ & $-0.0382$ \\
 \bottomrule
 \end{tabular}
 }
@@ -453,19 +453,23 @@ $\mathbf{F_1}$\textbf{-Score} & $82.09\,\%$ & $\mathbf{84.35\,\%}$ & $+2.26\,\%$
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.88\textwidth]{figures/model_comparison.png}
-\caption{Histogramme comparatif des métriques de précision, rappel et mAP entre la version 1 et la version 2 de PRADAS.}
+\includegraphics[width=0.90\textwidth]{figures/model_comparison.png}
+\caption{Histogramme comparatif des métriques de détection entre les versions v1 (YOLOv8s), v2 (YOLOv11s) et v3 (YOLO26s NMS-Free).}
 \label{fig:model_comp_plot}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.88\textwidth]{figures/training_curves_v2.png}
-\caption{Courbes d'apprentissage du modèle v2 (50 époques) : Évolution des fonctions de perte et convergence du $mAP_{50}$ à $90.09\%$.}
+\includegraphics[width=0.92\textwidth]{figures/training_curves_v3.png}
+\caption{Courbes d'apprentissage du modèle final v3 (YOLO26s, 53 époques, 377\,712 instances) : convergence régulière jusqu'à l'optimum de généralisation à l'époque 41 ($91.95\%$ mAP@0.5, $63.85\%$ mAP@0.5:0.95) avant le plateau suivant \texttt{close\_mosaic} (époque 46).}
 \label{fig:train_curves_plot}
 \end{figure}
 
-L'augmentation conjointe du rappel ($+3.60\%$) et du mAP ($+3.29\%$) atteste que le modèle v2 détecte les piétons beaucoup plus loin et à travers des occlusions beaucoup plus denses que le modèle v1, tout en maintenant un taux d'erreur de classification inférieur.
+L'analyse des courbes de \texttt{results\_3.txt} met en évidence deux phénomènes scientifiques remarquables :
+\begin{itemize}
+    \item \textbf{Bond de précision géométrique ($+6.02\text{ pts}$ en $\mathbf{mAP_{50:95}}$) :} La suppression du \emph{Distribution Focal Loss} (DFL) au profit d'une régression directe NMS-Free et de l'optimiseur \textbf{MuSGD} (couplée au filtrage de visibilité $\ge 0.20$ et au \emph{clamping} strict des boîtes MOT17) resserre fortement les boîtes englobantes sur les contours réels des piétons ($val/box\_loss = 1.1189$ contre $1.1917$ en v2). En ADAS monoculaire, cette précision géométrique améliore directement la stabilité de $h_{px}$ dans le modèle sténopé.
+    \item \textbf{Optimum de généralisation exact (Époques 41--45) :} À l'époque 46 (\texttt{close\_mosaic = 15}), les pertes d'entraînement chutent brutalement ($1.087 \to 1.012$) tandis que le $mAP_{50:95}$ de validation se stabilise autour de $63.71\,\%$, confirmant que le checkpoint \texttt{best\_v3.pt} sauvegardé à l'époque 41 capture l'optimum de généralisation sans sur-apprentissage.
+\end{itemize}
 
 % -------------------------------------------------------------------------
 % SECTION 6 : TRACKING MULTI-OBJETS & RÉSOLUTION DES BOÎTES FANTÔMES
@@ -742,9 +746,9 @@ L'interface utilisateur a été conçue selon les chartes ergonomiques des cockp
 \section{Conclusion Générale et Perspectives de Recherche}
 
 \subsection{Bilan du Projet}
-Le projet \textbf{PRADAS v2.1} a permis d'établir une passerelle concrète et rigoureuse entre la théorie mathématique de l'optimisation en apprentissage profond et les exigences opérationnelles critiques de l'industrie automobile.
+Le projet \textbf{PRADAS v3.0} a permis d'établir une passerelle concrète et rigoureuse entre la théorie mathématique de l'optimisation en apprentissage profond et les exigences opérationnelles critiques de l'industrie automobile.
 
-Grâce à une stratégie d'entraînement conjoint sur \textbf{CrowdHuman} et \textbf{MOT17}, une fonction de perte composite ($CIoU + DFL + BCE$) et un calibrage fin de la descente de gradient par \textbf{AdamW} avec extinction progressive de la mosaïque, le détecteur atteint $\mathbf{90.09\%}$ mAP@0.5 et un rappel de $\mathbf{82.05\%}$.
+Grâce à une progression maîtrisée de l'entraînement conjoint sur \textbf{CrowdHuman} et \textbf{MOT17} ($377\,712$ instances) — de \textbf{YOLOv8s} (v1, $86.80\%$ mAP@0.5) à \textbf{YOLOv11s} (v2, $90.09\%$ mAP@0.5), puis au modèle final \textbf{YOLO26s NMS-Free} (\texttt{best\_v3.pt}, optimiseur \textbf{MuSGD}, Époque 41) — le détecteur atteint désormais $\mathbf{91.95\%}$ mAP@0.5, $\mathbf{63.85\%}$ mAP@0.5:0.95 ($+6.02\text{ pts}$ vs v2), $\mathbf{88.75\%}$ de Précision et $\mathbf{84.21\%}$ de Rappel.
 
 L'ajout de l'\textbf{architecture Cascade Stage 2 (TinyCLIP)} avec recadrage haut du corps en \emph{letterbox} carré, débiaisage a priori et vote temporel par piste, couplé à la géométrie optique sténopé adaptative (avec correction gros plan), à la priorité enfant Euro NCAP et au Cockpit Numérique temps réel, a abouti à un système complet validé par \textbf{132 tests unitaires automatisés} sous \texttt{pytest} et archivé sous Git.
 

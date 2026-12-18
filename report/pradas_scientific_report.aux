@@ -31,42 +31,42 @@
 \newlabel{fig:lr_schedule}{{2}{8}{Évolution du Learning Rate ($\eta _t$) et transition de régime d'augmentation sur 50 époques}{figure.caption.4}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {5}Entraînement Conjoint et Validation Expérimentale}{10}{section.5}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Composition du Dataset Combiné (CrowdHuman + MOT17)}{10}{subsection.5.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Résultats Comparatifs : Modèle v1 vs Modèle v2}{10}{subsection.5.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Comparaison des performances : Modèle initial v1 vs Modèle final conjoint v2.}}{10}{table.caption.5}\protected@file@percent }
-\newlabel{tab:comparison}{{1}{10}{Comparaison des performances : Modèle initial v1 vs Modèle final conjoint v2}{table.caption.5}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Histogramme comparatif des métriques de précision, rappel et mAP entre la version 1 et la version 2 de PRADAS.}}{11}{figure.caption.6}\protected@file@percent }
-\newlabel{fig:model_comp_plot}{{3}{11}{Histogramme comparatif des métriques de précision, rappel et mAP entre la version 1 et la version 2 de PRADAS}{figure.caption.6}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Courbes d'apprentissage du modèle v2 (50 époques) : Évolution des fonctions de perte et convergence du $mAP_{50}$ à $90.09\%$.}}{11}{figure.caption.7}\protected@file@percent }
-\newlabel{fig:train_curves_plot}{{4}{11}{Courbes d'apprentissage du modèle v2 (50 époques) : Évolution des fonctions de perte et convergence du $mAP_{50}$ à $90.09\%$}{figure.caption.7}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6}Suivi Multi-Objets (MOT) et Résolution des Dérives Temporelles}{11}{section.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Formulation de l'Association de Données avec ByteTrack}{11}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Résultats Comparatifs : Modèle v1 vs Modèle v2 vs Modèle v3 (YOLO26s)}{10}{subsection.5.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Comparaison des performances : v1 (YOLOv8s) vs v2 (YOLOv11s) vs v3 (YOLO26s NMS-Free, Époque 41).}}{10}{table.caption.5}\protected@file@percent }
+\newlabel{tab:comparison}{{1}{10}{Comparaison des performances : v1 (YOLOv8s) vs v2 (YOLOv11s) vs v3 (YOLO26s NMS-Free, Époque 41)}{table.caption.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Histogramme comparatif des métriques de détection entre les versions v1 (YOLOv8s), v2 (YOLOv11s) et v3 (YOLO26s NMS-Free).}}{11}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:model_comp_plot}{{3}{11}{Histogramme comparatif des métriques de détection entre les versions v1 (YOLOv8s), v2 (YOLOv11s) et v3 (YOLO26s NMS-Free)}{figure.caption.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Courbes d'apprentissage du modèle final v3 (YOLO26s, 53 époques, 377\,712 instances) : convergence régulière jusqu'à l'optimum de généralisation à l'époque 41 ($91.95\%$ mAP@0.5, $63.85\%$ mAP@0.5:0.95) avant le plateau suivant \texttt  {close\_mosaic} (époque 46).}}{11}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:train_curves_plot}{{4}{11}{Courbes d'apprentissage du modèle final v3 (YOLO26s, 53 époques, 377\,712 instances) : convergence régulière jusqu'à l'optimum de généralisation à l'époque 41 ($91.95\%$ mAP@0.5, $63.85\%$ mAP@0.5:0.95) avant le plateau suivant \texttt {close\_mosaic} (époque 46)}{figure.caption.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Suivi Multi-Objets (MOT) et Résolution des Dérives Temporelles}{12}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Formulation de l'Association de Données avec ByteTrack}{12}{subsection.6.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Résolution Mathématique du Problème des Boîtes Fantômes}{12}{subsection.6.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {7}Architecture Cascade (Méthode 1) : Classification Sémantique des Piétons}{13}{section.7}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Justification de l'Approche Cascade (\emph  {Safety-First})}{13}{subsection.7.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Architecture Cascade PRADAS (Méthode 1) : du détecteur YOLOv11s au classifieur TinyCLIP débiaisé et à l'adaptation sténopé / Euro NCAP.}}{13}{figure.caption.8}\protected@file@percent }
-\newlabel{fig:cascade_arch}{{5}{13}{Architecture Cascade PRADAS (Méthode 1) : du détecteur YOLOv11s au classifieur TinyCLIP débiaisé et à l'adaptation sténopé / Euro NCAP}{figure.caption.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Architecture Cascade PRADAS (Méthode 1) : du détecteur YOLOv11s au classifieur TinyCLIP débiaisé et à l'adaptation sténopé / Euro NCAP.}}{14}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:cascade_arch}{{5}{14}{Architecture Cascade PRADAS (Méthode 1) : du détecteur YOLOv11s au classifieur TinyCLIP débiaisé et à l'adaptation sténopé / Euro NCAP}{figure.caption.8}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Formulation Mathématique : TinyCLIP, Prototypes et Débiaisage a Priori}{14}{subsection.7.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Prétraitement Anti-Troncature de Tête \& Lissage Temporel}{14}{subsection.7.3}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Sortie annotée en direct de PRADAS v2.1 sur \texttt  {MOT17-13.mp4} (trame \#15) : 17 piétons actifs sans boîtes fantômes, tag \texttt  {[HOMME]} sur le piéton net au premier plan (\texttt  {ID:3}, $13{,}0\text  { m}$) et étiquetage prudent des piétons lointains.}}{15}{figure.caption.9}\protected@file@percent }
 \newlabel{fig:mot17_cascade}{{6}{15}{Sortie annotée en direct de PRADAS v2.1 sur \texttt {MOT17-13.mp4} (trame \#15) : 17 piétons actifs sans boîtes fantômes, tag \texttt {[HOMME]} sur le piéton net au premier plan (\texttt {ID:3}, $13{,}0\text { m}$) et étiquetage prudent des piétons lointains}{figure.caption.9}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {8}Perception de Profondeur Monoculaire et Géométrie Projective}{15}{section.8}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Le Modèle de Caméra à Sténopé (Pinhole Camera Model)}{15}{subsection.8.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Modélisation géométrique du modèle projectif sténopé reliant distance focale $f_y$, hauteur sur capteur $h_{px}$, hauteur réelle $H_{\text  {réel}}$ et distance caméra--piéton $Z$.}}{15}{figure.caption.10}\protected@file@percent }
-\newlabel{fig:pinhole}{{7}{15}{Modélisation géométrique du modèle projectif sténopé reliant distance focale $f_y$, hauteur sur capteur $h_{px}$, hauteur réelle $H_{\text {réel}}$ et distance caméra--piéton $Z$}{figure.caption.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Modélisation géométrique du modèle projectif sténopé reliant distance focale $f_y$, hauteur sur capteur $h_{px}$, hauteur réelle $H_{\text  {réel}}$ et distance caméra--piéton $Z$.}}{16}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:pinhole}{{7}{16}{Modélisation géométrique du modèle projectif sténopé reliant distance focale $f_y$, hauteur sur capteur $h_{px}$, hauteur réelle $H_{\text {réel}}$ et distance caméra--piéton $Z$}{figure.caption.10}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Sensibilité à la Taille Réelle, Hauteur Adaptative et Invariance du TTC}{16}{subsection.8.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Correction de Troncature Gros Plan et Fusion Hybride MiDaS Adaptative}{16}{subsection.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Correction de Troncature Gros Plan et Fusion Hybride MiDaS Adaptative}{17}{subsection.8.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {9}Évaluation de Risque, Time-To-Collision (TTC) et Décision AEB}{17}{section.9}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {9.1}Formulation Physique du Time-To-Collision (TTC)}{17}{subsection.9.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {9.2}Le Polygone Trapézoïdal du Couloir de Danger (Danger Zone)}{17}{subsection.9.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.3}Fonction de Risque Multi-Critère et Déclenchement AEB}{17}{subsection.9.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.3}Fonction de Risque Multi-Critère et Déclenchement AEB}{18}{subsection.9.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {10}Architecture Logicielle Temps Réel et Cockpit Numérique}{18}{section.10}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {10.1}Pile Logicielle et Concurrence Asynchrone}{18}{subsection.10.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {10.2}Interface du Cockpit Automobile (Digital Cockpit HUD v2.1)}{18}{subsection.10.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2}Interface du Cockpit Automobile (Digital Cockpit HUD v2.1)}{19}{subsection.10.2}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Captures d'écran du Cockpit Numérique PRADAS v2.1 dans différentes conditions opérationnelles.}}{19}{figure.caption.11}\protected@file@percent }
 \newlabel{fig:cockpit_screens}{{8}{19}{Captures d'écran du Cockpit Numérique PRADAS v2.1 dans différentes conditions opérationnelles}{figure.caption.11}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {11}Conclusion Générale et Perspectives de Recherche}{19}{section.11}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.1}Bilan du Projet}{19}{subsection.11.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.2}Perspectives d'Évolution}{19}{subsection.11.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}Conclusion Générale et Perspectives de Recherche}{20}{section.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1}Bilan du Projet}{20}{subsection.11.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.2}Perspectives d'Évolution}{20}{subsection.11.2}\protected@file@percent }
 \bibcite{yolov11}{1}
 \bibcite{crowdhuman}{2}
 \bibcite{mot17}{3}

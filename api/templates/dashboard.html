@@ -34,10 +34,10 @@
         body {
             background-color: var(--bg-dark);
             color: var(--text-main);
-            min-height: 100vh;
+            height: 100vh;
             display: flex;
             flex-direction: column;
-            overflow-x: hidden;
+            overflow: hidden;
             background-image: 
                 radial-gradient(circle at 50% 0%, rgba(0, 240, 255, 0.08) 0%, transparent 60%),
                 linear-gradient(to bottom, #090e1a 0%, #05070c 100%);
@@ -169,8 +169,10 @@
             display: grid;
             grid-template-columns: 320px 1fr 340px;
             gap: 16px;
-            padding: 16px 24px;
+            padding: 12px 24px;
             flex: 1;
+            min-height: 0;
+            overflow: hidden;
         }
 
         /* Cards and Panels */
@@ -178,6 +180,8 @@
             background: var(--panel-bg);
             border: 1px solid var(--panel-border);
             border-radius: 12px;
+            min-height: 0;
+            overflow-y: auto;
             padding: 18px;
             backdrop-filter: blur(12px);
             display: flex;
@@ -223,12 +227,16 @@
             align-items: center;
             justify-content: center;
             box-shadow: 0 0 30px rgba(0, 240, 255, 0.15);
-            min-height: 520px;
+            height: 100%;
+            min-height: 0;
+            max-height: 100%;
         }
 
         #videoFeed {
-            width: 100%;
-            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
             object-fit: contain;
             display: block;
         }
@@ -547,7 +555,7 @@
             </div>
             <div class="badge-status">
                 <span>MODÈLE:</span>
-                <strong id="activeModelTag" style="color: var(--cyan);">YOLOv11s Joint</strong>
+                <strong id="activeModelTag" style="color: var(--cyan);">YOLO26s v3</strong>
             </div>
             <button class="btn-icon" id="audioToggleBtn" title="Activer/Désactiver l'alerte sonore">🔊</button>
         </div>
@@ -573,7 +581,7 @@
                 <div class="speedometer-container">
                     <div class="speed-circle" id="speedCircle"></div>
                     <div class="speed-text">
-                        <div class="speed-val" id="speedValue">48</div>
+                        <div class="speed-val" id="speedValue">0</div>
                         <div class="speed-unit">KM / H</div>
                     </div>
                 </div>
@@ -632,7 +640,7 @@
                 </div>
                 <div style="display: flex; justify-content: space-between;">
                     <span style="color: var(--text-muted);">Moteur Inférence :</span>
-                    <span style="color: var(--cyan);" id="statEngine">YOLOv11 + MiDaS</span>
+                    <span style="color: var(--cyan);" id="statEngine">YOLO26s + TinyCLIP + MiDaS</span>
                 </div>
                 <div style="display: flex; justify-content: space-between;">
                     <span style="color: var(--text-muted);">Freinage Urgence (AEB) :</span>
@@ -649,6 +657,7 @@
             <span class="control-label">Source :</span>
             <select id="sourceSelect">
                 <option value="0">📷 Caméra WebCam PC (Index 0)</option>
+                <option value="data/input/ouislane.mp4" selected>🎬 ouislane.mp4 (Ouislane / Urbain)</option>
                 <option value="data/input/MOT17-13.mp4">🎬 MOT17-13.mp4 (Jour / Urbain)</option>
                 <option value="data/input/MOT17-04-night.mp4">🎬 MOT17-04-night.mp4 (Nuit)</option>
             </select>
@@ -657,8 +666,9 @@
         <div class="control-group">
             <span class="control-label">Modèle :</span>
             <select id="modelSelect">
-                <option value="models/best_v2.pt">YOLOv11s — best_v2.pt (Recommandé, 90.1% mAP)</option>
-                <option value="models/best.pt">YOLOv8s — best.pt (CrowdHuman, 86.8% mAP)</option>
+                <option value="models/best_v3.pt">YOLO26s — best_v3.pt (Recommandé, 91.95% mAP)</option>
+                <option value="models/best_v2.pt">YOLOv11s — best_v2.pt (CrowdHuman + MOT17, 90.09% mAP)</option>
+                <option value="models/best.pt">YOLOv8s — best.pt (CrowdHuman, 86.80% mAP)</option>
             </select>
         </div>
 
@@ -808,8 +818,10 @@
                     startBtn.style.opacity = '1.0';
                     banner.className = 'fcw-banner';
                     bannerText.textContent = '🟢 SYSTÈME ADAS ACTIF — ROUTE DÉGAGÉE';
-                    document.getElementById('activeModelTag').textContent = model.includes('v2') ? 'YOLOv11s Joint' : 'YOLOv8s';
-                    document.getElementById('statEngine').textContent = enableAttributes ? 'YOLOv11 + TinyCLIP + MiDaS' : 'YOLOv11 + MiDaS';
+                    const modelLabel = model.includes('v3') ? 'YOLO26s v3' : (model.includes('v2') ? 'YOLOv11s Joint' : 'YOLOv8s');
+                    const baseEngine = model.includes('v3') ? 'YOLO26s' : (model.includes('v2') ? 'YOLOv11' : 'YOLOv8');
+                    document.getElementById('activeModelTag').textContent = modelLabel;
+                    document.getElementById('statEngine').textContent = enableAttributes ? `${baseEngine} + TinyCLIP + MiDaS` : `${baseEngine} + MiDaS`;
                     // Reload video feed img
                     document.getElementById('videoFeed').src = '/video_feed?t=' + Date.now();
                 } else {
@@ -835,6 +847,7 @@
             const banner = document.getElementById('fcwBanner');
             banner.className = 'fcw-banner';
             document.getElementById('fcwText').textContent = 'SYSTÈME EN ATTENTE — SÉLECTIONNEZ UNE SOURCE';
+            document.getElementById('speedValue').textContent = '0';
             document.getElementById('hudPedCount').textContent = '0';
             document.getElementById('activePedCountBadge').textContent = '0';
             document.getElementById('countHomme').textContent = '0';

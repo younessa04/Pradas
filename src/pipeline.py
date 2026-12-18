@@ -69,6 +69,8 @@ class PedestrianRiskPipeline:
         # State
         self._models_initialized: bool = False
         self._running: bool = False
+        self._last_depth_map: Optional[np.ndarray] = None
+        self._depth_frame_counter: int = 0
 
         # Event callback for WebSocket publication
         self._event_callback = None
@@ -302,9 +304,16 @@ class PedestrianRiskPipeline:
                 frame = self._enhancer.enhance(frame)
 
         # Stage 2: Detection and pose
+        # Optimization: when tracker runs Ultralytics YOLO+ByteTrack directly in one pass,
+        # avoid running a redundant duplicate YOLO forward pass in Stage 2 (2x speedup on CPU).
+        tracker_runs_yolo = bool(
+            self._tracker
+            and getattr(self._tracker, "_use_yolo_track", False)
+            and getattr(self._tracker, "_model", None) is not None
+        )
         with self._perf_monitor.stage("detection"):
             detections = []
-            if self._detector and self._detector.is_initialized:
+            if not tracker_runs_yolo and self._detector and self._detector.is_initialized:
                 detections = self._detector.detect(frame, self._frame_index)
 
         # Stage 3: Tracking
@@ -339,8 +348,21 @@ class PedestrianRiskPipeline:
         depth_map = None
 
         with self._perf_monitor.stage("depth"):
-            if self._depth_estimator and self._depth_estimator.is_initialized:
-                depth_map = self._depth_estimator.estimate_depth(frame)
+            if tracked and self._depth_estimator and self._depth_estimator.is_initialized:
+                depth_interval = 4 if self._device == "cpu" else 1
+                need_recompute = (
+                    self._last_depth_map is None
+                    or (self._depth_frame_counter % depth_interval == 0)
+                    or self._last_depth_map.shape[:2] != frame.shape[:2]
+                )
+                if need_recompute:
+                    depth_map = self._depth_estimator.estimate_depth(frame)
+                    if depth_map is not None:
+                        self._last_depth_map = depth_map
+                else:
+                    depth_map = self._last_depth_map
+                self._depth_frame_counter += 1
+
                 if depth_map is not None:
                     for ped in tracked:
                         rel_depth = self._depth_estimator.get_pedestrian_depth(
@@ -444,6 +466,8 @@ class PedestrianRiskPipeline:
 
         self._running = True
         self._frame_index = 0
+        self._last_depth_map = None
+        self._depth_frame_counter = 0
         raw_frame_idx = 0
         frame_skip = max(1, self.settings.video.frame_skip)
 
@@ -519,6 +543,8 @@ class PedestrianRiskPipeline:
     def reset(self) -> None:
         """Reset all tracking and risk history between sessions or source switches."""
         self._frame_index = 0
+        self._last_depth_map = None
+        self._depth_frame_counter = 0
         if self._tracker:
             self._tracker.reset()
         if self._attribute_classifier:

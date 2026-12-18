@@ -205,7 +205,12 @@ class PedestrianAttributeClassifier:
         bw = x2 - x1
         bh = y2 - y1
 
-        if bh < self.config.min_crop_height or bw < self.config.min_crop_width:
+        # Scale minimum crop gate proportionally only for sub-HD videos (< 720p, e.g. 478p dashcam)
+        scale = min(1.0, (h_img / 720.0) ** 1.2) if h_img > 0 else 1.0
+        eff_min_h = max(45, int(round(self.config.min_crop_height * scale)))
+        eff_min_w = max(20, int(round(self.config.min_crop_width * scale)))
+
+        if bh < eff_min_h or bw < eff_min_w:
             return None
 
         # Keep head + upper torso for tall standing boxes so CLIP focuses on informative cues

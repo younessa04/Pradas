@@ -16,9 +16,9 @@
 \contentsline {subsection}{\numberline {4.3}Ce qui stabilise la Descente de Gradient sur les Images Complexes}{8}{subsection.4.3}%
 \contentsline {section}{\numberline {5}Entraînement Conjoint et Validation Expérimentale}{10}{section.5}%
 \contentsline {subsection}{\numberline {5.1}Composition du Dataset Combiné (CrowdHuman + MOT17)}{10}{subsection.5.1}%
-\contentsline {subsection}{\numberline {5.2}Résultats Comparatifs : Modèle v1 vs Modèle v2}{10}{subsection.5.2}%
-\contentsline {section}{\numberline {6}Suivi Multi-Objets (MOT) et Résolution des Dérives Temporelles}{11}{section.6}%
-\contentsline {subsection}{\numberline {6.1}Formulation de l'Association de Données avec ByteTrack}{11}{subsection.6.1}%
+\contentsline {subsection}{\numberline {5.2}Résultats Comparatifs : Modèle v1 vs Modèle v2 vs Modèle v3 (YOLO26s)}{10}{subsection.5.2}%
+\contentsline {section}{\numberline {6}Suivi Multi-Objets (MOT) et Résolution des Dérives Temporelles}{12}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Formulation de l'Association de Données avec ByteTrack}{12}{subsection.6.1}%
 \contentsline {subsection}{\numberline {6.2}Résolution Mathématique du Problème des Boîtes Fantômes}{12}{subsection.6.2}%
 \contentsline {section}{\numberline {7}Architecture Cascade (Méthode 1) : Classification Sémantique des Piétons}{13}{section.7}%
 \contentsline {subsection}{\numberline {7.1}Justification de l'Approche Cascade (\emph {Safety-First})}{13}{subsection.7.1}%
@@ -27,14 +27,14 @@
 \contentsline {section}{\numberline {8}Perception de Profondeur Monoculaire et Géométrie Projective}{15}{section.8}%
 \contentsline {subsection}{\numberline {8.1}Le Modèle de Caméra à Sténopé (Pinhole Camera Model)}{15}{subsection.8.1}%
 \contentsline {subsection}{\numberline {8.2}Sensibilité à la Taille Réelle, Hauteur Adaptative et Invariance du TTC}{16}{subsection.8.2}%
-\contentsline {subsection}{\numberline {8.3}Correction de Troncature Gros Plan et Fusion Hybride MiDaS Adaptative}{16}{subsection.8.3}%
+\contentsline {subsection}{\numberline {8.3}Correction de Troncature Gros Plan et Fusion Hybride MiDaS Adaptative}{17}{subsection.8.3}%
 \contentsline {section}{\numberline {9}Évaluation de Risque, Time-To-Collision (TTC) et Décision AEB}{17}{section.9}%
 \contentsline {subsection}{\numberline {9.1}Formulation Physique du Time-To-Collision (TTC)}{17}{subsection.9.1}%
 \contentsline {subsection}{\numberline {9.2}Le Polygone Trapézoïdal du Couloir de Danger (Danger Zone)}{17}{subsection.9.2}%
-\contentsline {subsection}{\numberline {9.3}Fonction de Risque Multi-Critère et Déclenchement AEB}{17}{subsection.9.3}%
+\contentsline {subsection}{\numberline {9.3}Fonction de Risque Multi-Critère et Déclenchement AEB}{18}{subsection.9.3}%
 \contentsline {section}{\numberline {10}Architecture Logicielle Temps Réel et Cockpit Numérique}{18}{section.10}%
 \contentsline {subsection}{\numberline {10.1}Pile Logicielle et Concurrence Asynchrone}{18}{subsection.10.1}%
-\contentsline {subsection}{\numberline {10.2}Interface du Cockpit Automobile (Digital Cockpit HUD v2.1)}{18}{subsection.10.2}%
-\contentsline {section}{\numberline {11}Conclusion Générale et Perspectives de Recherche}{19}{section.11}%
-\contentsline {subsection}{\numberline {11.1}Bilan du Projet}{19}{subsection.11.1}%
-\contentsline {subsection}{\numberline {11.2}Perspectives d'Évolution}{19}{subsection.11.2}%
+\contentsline {subsection}{\numberline {10.2}Interface du Cockpit Automobile (Digital Cockpit HUD v2.1)}{19}{subsection.10.2}%
+\contentsline {section}{\numberline {11}Conclusion Générale et Perspectives de Recherche}{20}{section.11}%
+\contentsline {subsection}{\numberline {11.1}Bilan du Projet}{20}{subsection.11.1}%
+\contentsline {subsection}{\numberline {11.2}Perspectives d'Évolution}{20}{subsection.11.2}%

@@ -43,7 +43,7 @@ ws_manager = WebSocketManager(max_queue_size=100)
 class PipelineStartRequest(BaseModel):
     """Request payload to start real-time ADAS pipeline."""
     source: str = Field(default="0", description="Camera index (e.g. '0') or video file path")
-    model: str = Field(default="models/best_v2.pt", description="Path to trained YOLO weights")
+    model: str = Field(default="models/best_v3.pt", description="Path to trained YOLO weights")
     confidence: float = Field(default=0.25, ge=0.05, le=0.95)
     imgsz: int = Field(default=960, ge=320, le=1920)
     frame_skip: int = Field(default=1, ge=1, le=10)
