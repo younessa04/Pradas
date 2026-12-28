@@ -1,8 +1,11 @@
 # PRADAS - Advanced Pedestrian Risk-Aware Driver Assistance System
 # Dependencies - Compatible with Python 3.11/3.12, CPU or CUDA
 
-# Object Detection & Pose Estimation
-ultralytics>=8.1.0,<9.0.0
+# Object Detection & Pose Estimation (8.4+ required for YOLO26s best_v3.pt)
+ultralytics>=8.4.0,<9.0.0
+
+# Tracking (ByteTrack linear assignment solver)
+lap>=0.5.12
 
 # Deep Learning Framework (CPU version; for CUDA see README)
 torch>=2.0.0
@@ -10,12 +13,14 @@ torchvision>=0.15.0
 
 # Image Processing
 opencv-python>=4.8.0
+Pillow>=10.0.0
 
 # Numerical Processing
 numpy>=1.24.0,<2.0.0
 
-# Model Utilities (required by MiDaS)
+# Model Utilities (required by MiDaS & TinyCLIP Stage-2 classifier)
 timm>=0.9.0
+transformers>=4.40.0
 
 # API Framework
 fastapi>=0.100.0
