@@ -30,17 +30,20 @@ models/*.onnx
 !models/best_v2.pt
 
 # Output and Input data
-data/output/*
-!data/output/.gitkeep
-data/input/*
-!data/input/.gitkeep
-data/MOT17/
+data/
 *.mp4
 *.avi
 *.mov
 *.mkv
 *.zip
 *.tar.gz
+
+# Documents, présentations & schémas locaux
+*.pdf
+*.pptx
+PRADAS_Architecture_FastAPI_HTTP_WebSocket.png
+PRADAS_Schema_Portrait_FastAPI_WebSocket.png
+PRADAS_Schema_Simple_FastAPI_WebSocket.png
 
 # OS files
 Thumbs.db
