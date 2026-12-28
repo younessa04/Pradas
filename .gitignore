@@ -29,9 +29,12 @@ models/*.onnx
 !models/best.pt
 !models/best_v2.pt
 
-# Output and Input data
-data/
+# Output and raw datasets (keep sample demo videos in data/input/ tracked)
+data/*
+!data/input/
+!data/input/**
 *.mp4
+!data/input/*.mp4
 *.avi
 *.mov
 *.mkv
