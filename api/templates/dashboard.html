@@ -264,57 +264,7 @@
             gap: 6px;
         }
 
-        /* Speedometer & TTC Gauges */
-        .gauge-section {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .speedometer-container {
-            position: relative;
-            width: 200px;
-            height: 200px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .speed-circle {
-            width: 180px;
-            height: 180px;
-            border-radius: 50%;
-            border: 6px solid rgba(255, 255, 255, 0.08);
-            border-top-color: var(--cyan);
-            border-right-color: var(--cyan);
-            box-shadow: 0 0 25px var(--cyan-glow);
-            position: absolute;
-            transform: rotate(-45deg);
-            transition: all 0.3s ease;
-        }
-
-        .speed-text {
-            text-align: center;
-            z-index: 2;
-        }
-
-        .speed-val {
-            font-family: 'Orbitron', sans-serif;
-            font-size: 48px;
-            font-weight: 900;
-            color: #fff;
-            line-height: 1;
-            text-shadow: 0 0 20px var(--cyan-glow);
-        }
-
-        .speed-unit {
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--cyan);
-            letter-spacing: 2px;
-        }
-
+        /* TTC Gauge */
         .ttc-container {
             width: 100%;
             background: rgba(0, 0, 0, 0.4);
@@ -570,21 +520,11 @@
     <!-- Main Digital Cockpit Grid -->
     <main class="cockpit-grid">
 
-        <!-- Left Panel: Vehicle Dynamics & Gauges -->
+        <!-- Left Panel: Risk Analysis & Proximity Radar -->
         <aside class="hud-panel">
             <div class="panel-header">
-                <span>Dynamique Véhicule</span>
+                <span>Analyse de Risque</span>
                 <span style="color: var(--green);">[AUTO]</span>
-            </div>
-
-            <div class="gauge-section">
-                <div class="speedometer-container">
-                    <div class="speed-circle" id="speedCircle"></div>
-                    <div class="speed-text">
-                        <div class="speed-val" id="speedValue">0</div>
-                        <div class="speed-unit">KM / H</div>
-                    </div>
-                </div>
             </div>
 
             <div class="ttc-container">
@@ -657,7 +597,8 @@
             <span class="control-label">Source :</span>
             <select id="sourceSelect">
                 <option value="0">📷 Caméra WebCam PC (Index 0)</option>
-                <option value="data/input/ouislane.mp4" selected>🎬 ouislane.mp4 (Ouislane / Urbain)</option>
+                <option value="data/input/MOT17-08-test.mp4" selected>🎬 MOT17-08-test.mp4 (Test MOT17 — Inédite)</option>
+                <option value="data/input/ouislane.mp4">🎬 ouislane.mp4 (Ouislane / Urbain)</option>
                 <option value="data/input/MOT17-13.mp4">🎬 MOT17-13.mp4 (Jour / Urbain)</option>
                 <option value="data/input/MOT17-04-night.mp4">🎬 MOT17-04-night.mp4 (Nuit)</option>
             </select>
@@ -689,6 +630,13 @@
             <label style="font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Classification Stage-2 Homme / Femme / Enfant via TinyCLIP">
                 <input type="checkbox" id="attrCheck" checked>
                 <span>Classifier H/F/Enfant</span>
+            </label>
+        </div>
+
+        <div class="control-group">
+            <label style="font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Afficher le couloir trapézoïdal de zone de danger devant le véhicule">
+                <input type="checkbox" id="dangerZoneCheck" checked>
+                <span>Zone de danger</span>
             </label>
         </div>
 
@@ -785,6 +733,7 @@
             const confidence = parseFloat(document.getElementById('confRange').value);
             const loopVideo = document.getElementById('loopCheck').checked;
             const enableAttributes = document.getElementById('attrCheck').checked;
+            const showDangerZone = document.getElementById('dangerZoneCheck').checked;
 
             startBtn.disabled = true;
             startBtn.style.opacity = '0.7';
@@ -809,7 +758,8 @@
                         frame_skip: 1,
                         night_mode: "auto",
                         loop_video: loopVideo,
-                        enable_attributes: enableAttributes
+                        enable_attributes: enableAttributes,
+                        show_danger_zone: showDangerZone
                     })
                 });
                 const data = await res.json();
@@ -847,7 +797,6 @@
             const banner = document.getElementById('fcwBanner');
             banner.className = 'fcw-banner';
             document.getElementById('fcwText').textContent = 'SYSTÈME EN ATTENTE — SÉLECTIONNEZ UNE SOURCE';
-            document.getElementById('speedValue').textContent = '0';
             document.getElementById('hudPedCount').textContent = '0';
             document.getElementById('activePedCountBadge').textContent = '0';
             document.getElementById('countHomme').textContent = '0';
@@ -965,8 +914,7 @@
 
         // Update Dashboard Elements on Telemetry Stream
         function updateTelemetry(data) {
-            // Speedometer & HUD
-            document.getElementById('speedValue').textContent = Math.round(data.speed_kmh);
+            // HUD
             document.getElementById('hudFps').textContent = data.fps.toFixed(1);
             if (data.latency_ms !== undefined) document.getElementById('hudLatency').textContent = data.latency_ms + ' ms';
             document.getElementById('hudPedCount').textContent = data.active_pedestrians_count;

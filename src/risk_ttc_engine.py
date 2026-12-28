@@ -1,14 +1,14 @@
 """
-PRADAS Risk Assessment and Time-to-Collision Engine.
+PRADAS — Moteur d'Évaluation du Risque et Time-To-Collision (risk_ttc_engine.py).
 
-Core decision-making module that combines evidence from detection, tracking,
-depth estimation, and intent analysis to produce risk assessments.
+Rôle : Module central de décision combinant 5 signaux (position dans la zone de
+danger, TTC, tendance de profondeur MiDaS, intention et confiance) en un score
+de risque global [0, 1] et un niveau discret (LOW / MEDIUM / HIGH).
+Intègre la surcharge de sécurité par proximité immédiate (< 2 m), la priorité
+enfant Euro NCAP (alerte anticipée à TTC < 3,5 s et bonus +0,15), l'hystérésis
+temporelle anti-clignotement et le temps de refroidissement (cooldown) des alertes.
 
-IMPORTANT CONSTRAINTS:
-    - Relative depth is NOT metric distance.
-    - Bounding-box expansion is NOT calibrated physical TTC.
-    - Missing data must NOT be interpreted as LOW risk.
-    - This is NOT a certified ADAS — it CANNOT control vehicle systems.
+Limite : Prototype académique de recherche (non certifié ADAS véhicule de série).
 """
 
 import time
@@ -87,6 +87,7 @@ class RiskAssessment:
     timestamp: str = ""
     frame_index: int = 0
 
+    # Convertit l'évaluation de risque complète en dictionnaire JSON (API/WebSocket).
     def to_dict(self) -> dict:
         """Convert to JSON-serializable dictionary."""
         return {
@@ -117,6 +118,7 @@ class PedestrianRiskEngine:
     hysteresis, and alert cooldowns to produce stable risk assessments.
     """
 
+    # Initialise les seuils de risque, poids de scoring et historiques d'hystérésis.
     def __init__(
         self,
         risk_config: Optional[RiskConfig] = None,
@@ -139,6 +141,7 @@ class PedestrianRiskEngine:
                     f"high_threshold={self.config.high_risk_threshold}, "
                     f"medium_threshold={self.config.medium_risk_threshold}")
 
+    # Évalue le risque pour tous les piétons suivis et supprime l'historique des pistes expirées.
     def assess(
         self,
         tracked_pedestrians: List[TrackedPedestrian],
@@ -189,6 +192,7 @@ class PedestrianRiskEngine:
 
         return assessments
 
+    # Calcule le score de risque final (5 signaux, proximité, priorité Enfant, hystérésis).
     def _assess_single(
         self,
         ped: TrackedPedestrian,
@@ -203,7 +207,7 @@ class PedestrianRiskEngine:
         tid = ped.track_id
         reasons: List[str] = []
 
-        # Resolve pedestrian category & anthropometric height
+        # Étape 1 : Récupère la catégorie sémantique (Homme/Femme/Enfant) et sa hauteur nominale
         if attr is not None:
             raw_cat = getattr(attr, "category", "INCONNU")
             ped_category = raw_cat.value if hasattr(raw_cat, "value") else str(raw_cat)
@@ -214,7 +218,7 @@ class PedestrianRiskEngine:
             cat_conf = float(getattr(ped, "category_confidence", 0.0))
             exp_height = float(getattr(ped, "expected_height_m", 1.70))
 
-        # Initialize risk assessment
+        # Initialise la fiche d'évaluation de risque
         assessment = RiskAssessment(
             track_id=tid,
             relative_depth=relative_depth,
@@ -227,7 +231,7 @@ class PedestrianRiskEngine:
             frame_index=frame_index,
         )
 
-        # --- Danger zone status ---
+        # Étape 2 : Score de position par rapport à la zone de danger
         dz_score = 0.0
         if intent.in_danger_zone:
             assessment.danger_zone_status = DangerZoneStatus.INSIDE
@@ -241,7 +245,7 @@ class PedestrianRiskEngine:
             assessment.danger_zone_status = DangerZoneStatus.OUTSIDE
             dz_score = 0.0
 
-        # --- TTC estimation ---
+        # Étape 3 : Estimation et score du Time-To-Collision (TTC)
         ttc_score = 0.0
         ttc_val, ttc_method, ttc_conf = self._estimate_ttc(
             ped, relative_depth, metric_distance
@@ -255,6 +259,7 @@ class PedestrianRiskEngine:
                 ttc_score = 1.0
                 reasons.append("CRITICAL_TTC")
             elif ped_category == "ENFANT" and ttc_val < 3.5:
+                # Seuil anticipé Euro NCAP pour les enfants (< 3,5 s au lieu de < 2,5 s)
                 ttc_score = max(ttc_score, 0.85)
                 reasons.append("CHILD_CRITICAL_TTC")
             elif ttc_val < self.config.ttc_warning:
@@ -263,11 +268,10 @@ class PedestrianRiskEngine:
             else:
                 ttc_score = 0.2
 
-        # --- Depth trend score ---
+        # Étape 4 : Score de tendance de profondeur MiDaS (positif = rapprochement)
         depth_score = 0.0
         if relative_depth is not None and len(ped.history.depths) >= 3:
             depths = list(ped.history.depths)
-            # Positive trend = getting closer (higher relative depth)
             trend = (depths[-1] - depths[-3]) / 3.0
             if trend > 0.02:
                 depth_score = min(1.0, trend * 10)
@@ -276,7 +280,7 @@ class PedestrianRiskEngine:
                 depth_score = 0.0
                 reasons.append("RECEDING_DEPTH_TREND")
 
-        # --- Intent score ---
+        # Étape 5 : Score d'intention de traversée
         intent_score = 0.0
         if intent.state == IntentState.POSSIBLE_CROSSING:
             intent_score = 0.9
@@ -289,14 +293,13 @@ class PedestrianRiskEngine:
         elif intent.state == IntentState.STATIONARY:
             intent_score = 0.1
         elif intent.state == IntentState.UNKNOWN:
-            # Missing evidence should NOT be LOW risk
+            # Par prudence, des données manquantes ne sont jamais classées risque nul
             intent_score = 0.4
             reasons.append("INSUFFICIENT_INTENT_DATA")
 
-        # --- Confidence score ---
+        # Étape 6 : Fusion pondérée des 5 signaux en un score global [0, 1]
         conf_score = min(1.0, ped.confidence)
 
-        # --- Weighted risk score ---
         risk_score = (
             self.config.weight_danger_zone * dz_score +
             self.config.weight_ttc * ttc_score +
@@ -305,9 +308,7 @@ class PedestrianRiskEngine:
             self.config.weight_confidence * conf_score
         )
 
-        # --- Proximity Hazard Override (Critical for ADAS safety) ---
-        # If pedestrian is within 3.5m or occupying a large portion of the camera view,
-        # immediate collision danger is present regardless of stationary pose.
+        # Étape 7 : Surcharge de sécurité par proximité immédiate (même si le piéton est immobile)
         if metric_distance is not None:
             if metric_distance < 2.0:
                 dz_score = max(dz_score, 1.0)
@@ -330,7 +331,7 @@ class PedestrianRiskEngine:
             risk_score = max(risk_score, 0.65)
             reasons.append("LARGE_BBOX_PROXIMITY")
 
-        # --- Child Pedestrian Priority (Euro NCAP Child VRU) ---
+        # Étape 8 : Priorité Enfant Euro NCAP (+0.15 sur le score si enfant proche ou en zone)
         if ped_category == "ENFANT" and (
             intent.in_danger_zone
             or intent.approaching_danger_zone
@@ -339,12 +340,12 @@ class PedestrianRiskEngine:
             risk_score += 0.15
             reasons.append("VULNERABLE_CHILD_PRIORITY")
 
-        # Clamp to [0, 1]
+        # Borne le score final entre 0 et 1
         risk_score = max(0.0, min(1.0, risk_score))
         assessment.risk_score = risk_score
         assessment.reason_codes = reasons
 
-        # --- Classify risk level ---
+        # Étape 9 : Conversion du score en niveau discret (HIGH / MEDIUM / LOW)
         if risk_score >= self.config.high_risk_threshold:
             assessment.risk_level = RiskLevel.HIGH
         elif risk_score >= self.config.medium_risk_threshold:
@@ -352,11 +353,12 @@ class PedestrianRiskEngine:
         else:
             assessment.risk_level = RiskLevel.LOW
 
-        # --- Apply hysteresis ---
+        # Étape 10 : Hystérésis temporelle (évite les alertes qui clignotent d'une frame à l'autre)
         assessment = self._apply_hysteresis(tid, assessment, frame_index)
 
         return assessment
 
+    # Estime le Time-To-Collision en essayant les méthodes par ordre de fiabilité.
     def _estimate_ttc(
         self,
         ped: TrackedPedestrian,
@@ -370,23 +372,24 @@ class PedestrianRiskEngine:
             (ttc_seconds, method, confidence)
             ttc_seconds is None if TTC cannot be reliably estimated.
         """
-        # Method C: Calibrated metric TTC (preferred)
+        # Priorité 1 : Méthode C — TTC métrique calibré (si disponible)
         metric_ttc = self._ttc_calibrated_metric(ped, metric_distance)
         if metric_ttc is not None:
             return metric_ttc
 
-        # Method A: Bounding-box expansion
+        # Priorité 2 : Méthode A — TTC par vitesse d'agrandissement de la boîte englobante
         bbox_ttc = self._ttc_bbox_expansion(ped)
         if bbox_ttc is not None:
             return bbox_ttc
 
-        # Method B: Relative depth trend (least reliable)
+        # Priorité 3 : Méthode B — TTC approximatif via tendance de profondeur MiDaS
         depth_ttc = self._ttc_depth_trend(ped, relative_depth)
         if depth_ttc is not None:
             return depth_ttc
 
         return (None, TTCMethod.UNAVAILABLE, 0.0)
 
+    # Méthode C (prioritaire) : TTC via distance métrique calibrée et vitesse d'approche.
     def _ttc_calibrated_metric(
         self,
         ped: TrackedPedestrian,
@@ -408,6 +411,7 @@ class PedestrianRiskEngine:
 
         return None  # Not yet available without metric history
 
+    # Méthode A : TTC approximatif via la vitesse d'agrandissement de la boîte.
     def _ttc_bbox_expansion(
         self,
         ped: TrackedPedestrian
@@ -464,6 +468,7 @@ class PedestrianRiskEngine:
 
         return (ttc, TTCMethod.BBOX_EXPANSION, confidence)
 
+    # Méthode B : TTC indicatif via la tendance temporelle de profondeur MiDaS.
     def _ttc_depth_trend(
         self,
         ped: TrackedPedestrian,
@@ -518,6 +523,7 @@ class PedestrianRiskEngine:
 
         return (ttc, TTCMethod.DEPTH_TREND, confidence)
 
+    # Stabilise le niveau de risque en exigeant plusieurs frames consécutives avant de changer.
     def _apply_hysteresis(
         self,
         track_id: int,
@@ -556,6 +562,7 @@ class PedestrianRiskEngine:
 
         return assessment
 
+    # Décide s'il faut émettre une alerte (risque MEDIUM/HIGH et cooldown écoulé).
     def should_alert(self, assessment: RiskAssessment) -> bool:
         """
         Determine if an alert should be sent for this assessment.
@@ -580,6 +587,7 @@ class PedestrianRiskEngine:
         self._last_alert_time[assessment.track_id] = now
         return True
 
+    # Filtre et renvoie uniquement les évaluations en niveau de risque HIGH.
     def get_high_risk_assessments(
         self,
         assessments: List[RiskAssessment]
@@ -587,6 +595,7 @@ class PedestrianRiskEngine:
         """Filter to only HIGH risk assessments."""
         return [a for a in assessments if a.risk_level == RiskLevel.HIGH]
 
+    # Renvoie uniquement les évaluations autorisées à déclencher une alerte.
     def get_alertable_assessments(
         self,
         assessments: List[RiskAssessment]

@@ -1,9 +1,17 @@
 """
-PRADAS — Background Pipeline Service for Real-Time Streaming & WebSocket Telemetry.
+PRADAS — Service d'arrière-plan pour le streaming vidéo temps réel et la télémétrie WebSocket (pipeline_service.py).
 
-Manages running the PedestrianRiskPipeline in a background thread, captures
-annotated frames for MJPEG streaming, and broadcasts live vehicle telemetry
-(speed, pedestrians, TTC, radar, risk) to connected WebSocket dashboard clients.
+Rôle global :
+    Ce module orchestre l'exécution du pipeline d'IA (`PedestrianRiskPipeline`)
+    dans un thread Python séparé afin de découpler totalement les calculs lourds
+    (YOLO26s, ByteTrack, TinyCLIP, MiDaS, calcul de risque/TTC) du serveur web FastAPI.
+
+Pourquoi ce découplage est essentiel :
+    - Si l'inférence tournait directement dans les routes FastAPI, le serveur web
+      serait figé pendant chaque image et ne pourrait plus répondre aux clients.
+    - Ici, un thread dédié produit en continu la dernière image JPEG (`_latest_jpeg`)
+      et pousse la télémétrie JSON vers la boucle `asyncio` via WebSocket, pendant
+      que FastAPI reste fluide à tout instant.
 """
 
 import asyncio
@@ -24,14 +32,23 @@ logger = get_logger("pipeline_service")
 
 
 class PipelineService:
-    """Singleton service to control live video pipeline execution and streaming."""
+    """
+    Service singleton contrôlant le cycle de vie du traitement vidéo en direct
+    et la diffusion simultanée vers le flux MJPEG et le canal WebSocket.
+    """
 
     def __init__(self):
+        """Initialise les mécanismes de synchronisation (verrou/événement) et l'état interne."""
+        # Verrou mutex protégeant les variables partagées entre le thread IA et les requêtes FastAPI
         self._lock = threading.Lock()
+        # Référence vers le thread d'arrière-plan actif
         self._thread: Optional[threading.Thread] = None
+        # Drapeau thread-safe utilisé pour demander proprement l'arrêt de la boucle vidéo
         self._stop_event = threading.Event()
+        # Instance mise en cache du pipeline IA (évite de recharger les modèles à chaque clic)
         self._pipeline: Optional[PedestrianRiskPipeline] = None
 
+        # Indicateurs d'état et métriques exposées au tableau de bord
         self._is_running = False
         self._current_source = "0"
         self._current_model = "models/best_v3.pt"
@@ -42,28 +59,34 @@ class PipelineService:
         self._lowest_ttc: Optional[float] = None
         self._simulated_speed_kmh = 0.0
 
+        # Dernière trame JPEG encodée et dernier paquet télémétrique produit
         self._latest_jpeg: Optional[bytes] = None
         self._latest_telemetry: Dict[str, Any] = {}
+        # Références injectées au démarrage par FastAPI pour la diffusion WebSocket inter-threads
         self._ws_manager = None
         self._asyncio_loop: Optional[asyncio.AbstractEventLoop] = None
 
-        # Pre-generate standby image
+        # Image d'attente (HUD standby) générée une seule fois au démarrage
         self._standby_jpeg = self._create_standby_frame()
 
     def set_ws_manager(self, ws_manager) -> None:
-        """Set WebSocket manager for telemetry broadcast."""
+        """Enregistre le WebSocketManager utilisé pour diffuser les alertes JSON aux navigateurs."""
         self._ws_manager = ws_manager
 
     def set_asyncio_loop(self, loop: asyncio.AbstractEventLoop) -> None:
-        """Set active asyncio event loop."""
+        """Enregistre la boucle événementielle asyncio de FastAPI pour exécuter `broadcast()` depuis un autre thread."""
         self._asyncio_loop = loop
 
     @property
     def is_running(self) -> bool:
+        """Retourne True si le thread d'analyse vidéo est actuellement en cours d'exécution."""
         return self._is_running
 
     def get_status(self) -> Dict[str, Any]:
-        """Return current status dictionary."""
+        """
+        Retourne de manière thread-safe un instantané complet de l'état du service
+        (source active, modèle, FPS, index de trame, pire risque, TTC minimal et vitesse).
+        """
         with self._lock:
             return {
                 "running": self._is_running,
@@ -78,12 +101,16 @@ class PipelineService:
             }
 
     def list_sources(self) -> List[Dict[str, str]]:
-        """List available video input sources (webcams and input files)."""
+        """
+        Construit la liste des entrées vidéo sélectionnables dans le cockpit :
+        la webcam locale ('0') suivie de tous les fichiers .mp4 présents dans `data/input/`.
+        """
+        # Source par défaut : webcam principale du PC (index OpenCV 0)
         sources = [
             {"id": "0", "name": "📷 Caméra WebCam PC (Index 0)", "type": "webcam"}
         ]
 
-        # Scan data/input
+        # Parcours automatique du dossier data/input pour proposer les séquences de test (ex. MOT17)
         root = Path(__file__).resolve().parent.parent
         input_dir = root / "data" / "input"
         if input_dir.exists():
@@ -97,11 +124,15 @@ class PipelineService:
         return sources
 
     def list_models(self) -> List[Dict[str, str]]:
-        """List available trained YOLO models."""
+        """
+        Scanne le dossier `models/` afin d'exposer au cockpit les différentes générations
+        de modèles entraînés (v3 YOLO26s, v2 YOLOv11s, v1 YOLOv8s) avec leurs performances.
+        """
         root = Path(__file__).resolve().parent.parent
         models_dir = root / "models"
         available = []
 
+        # Priorité 1 : Modèle final v3 (YOLO26s NMS-Free)
         if (models_dir / "best_v3.pt").exists():
             available.append({
                 "id": "models/best_v3.pt",
@@ -109,6 +140,7 @@ class PipelineService:
                 "recommended": True
             })
 
+        # Priorité 2 : Modèle v2 (YOLOv11s sur fusion CrowdHuman + MOT17)
         if (models_dir / "best_v2.pt").exists():
             available.append({
                 "id": "models/best_v2.pt",
@@ -116,6 +148,7 @@ class PipelineService:
                 "recommended": not (models_dir / "best_v3.pt").exists()
             })
 
+        # Priorité 3 : Modèle baseline v1 (YOLOv8s sur CrowdHuman seul)
         if (models_dir / "best.pt").exists():
             available.append({
                 "id": "models/best.pt",
@@ -123,6 +156,7 @@ class PipelineService:
                 "recommended": False
             })
 
+        # Solution de repli si aucun poids personnalisé n'est présent sur disque
         if not available:
             available.append({
                 "id": "yolov8n-pose.pt",
@@ -141,21 +175,28 @@ class PipelineService:
         frame_skip: int = 1,
         night_mode: str = "auto",
         loop_video: bool = True,
-        enable_attributes: bool = True
+        enable_attributes: bool = True,
+        show_danger_zone: bool = True
     ) -> bool:
-        """Start the pipeline execution in background thread."""
+        """
+        Lance le pipeline d'inférence dans un thread daemon en arrière-plan.
+        Retourne False si une session est déjà active afin d'éviter deux accès concurrents à la caméra.
+        """
         with self._lock:
+            # Protection contre les doubles clics / démarrages simultanés
             if self._is_running:
                 logger.warning("Pipeline is already running.")
                 return False
 
+            # Réinitialise le signal d'arrêt et mémorise la configuration active
             self._stop_event.clear()
             self._current_source = source
             self._current_model = model
 
+            # Thread daemon : s'arrête automatiquement si le processus principal est tué
             self._thread = threading.Thread(
                 target=self._run_loop,
-                args=(source, model, confidence, imgsz, frame_skip, night_mode, loop_video, enable_attributes),
+                args=(source, model, confidence, imgsz, frame_skip, night_mode, loop_video, enable_attributes, show_danger_zone),
                 daemon=True,
                 name="PRADAS-PipelineThread"
             )
@@ -165,15 +206,21 @@ class PipelineService:
             return True
 
     def stop(self) -> bool:
-        """Stop the running pipeline."""
+        """
+        Effectue un arrêt coopératif du thread vidéo, remet à zéro les métriques et
+        réinitialise le pipeline (nettoyage des tracks ByteTrack pour la prochaine session).
+        """
         with self._lock:
             if not self._is_running:
                 return True
+            # Demande à la boucle while de _run_loop de sortir proprement
             self._stop_event.set()
 
+        # Attend jusqu'à 3 secondes que le thread libère la caméra et termine son tour
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=3.0)
 
+        # Remet à zéro l'état partagé et purge la mémoire du tracker (0 boîte fantôme)
         with self._lock:
             self._is_running = False
             self._highest_risk = "NONE"
@@ -186,7 +233,10 @@ class PipelineService:
         return True
 
     def get_latest_frame_bytes(self) -> bytes:
-        """Return latest encoded JPEG frame or standby image."""
+        """
+        Retourne les octets JPEG de la dernière trame traitée si le système est actif,
+        ou l'image d'attente HUD (standby) sinon. Appelé à ~25 Hz par GET /video_feed.
+        """
         with self._lock:
             if self._is_running and self._latest_jpeg is not None:
                 return self._latest_jpeg
@@ -201,10 +251,19 @@ class PipelineService:
         frame_skip: int,
         night_mode: str,
         loop_video: bool,
-        enable_attributes: bool = True
+        enable_attributes: bool = True,
+        show_danger_zone: bool = True
     ) -> None:
-        """Core execution loop inside background thread."""
+        """
+        Boucle principale d'exécution du pipeline ADAS dans le thread dédié.
+        Enchaîne : initialisation/réutilisation des modèles -> lecture vidéo ->
+        inférence PRADAS -> filtrage anti-boîtes fantômes -> simulation vitesse/AEB ->
+        encodage MJPEG -> diffusion WebSocket.
+        """
         try:
+            # Étape 1 : Chargement unique des modèles IA (YOLO, TinyCLIP, MiDaS) ou réutilisation du cache.
+            # Si l'utilisateur ne change pas de modèle YOLO (même fichier .pt), on évite de recharger
+            # les poids en RAM/VRAM et on met simplement à jour les réglages à la volée.
             if (self._pipeline is None or 
                 not getattr(self._pipeline, '_models_initialized', False) or 
                 getattr(self, '_cached_model', None) != model):
@@ -220,9 +279,12 @@ class PipelineService:
 
                 pipeline = PedestrianRiskPipeline(settings=settings)
                 pipeline.initialize_models()
+                if pipeline._visualizer is not None:
+                    pipeline._visualizer.show_danger_zone = show_danger_zone
                 self._pipeline = pipeline
                 self._cached_model = model
             else:
+                # Mise à jour dynamique des seuils sans recréer les modèles déjà chargés
                 pipeline = self._pipeline
                 pipeline.settings.detection.confidence_threshold = confidence
                 pipeline.settings.tracking.track_high_thresh = confidence
@@ -230,12 +292,17 @@ class PipelineService:
                 pipeline.settings.video.frame_skip = max(1, frame_skip)
                 pipeline.settings.night_enhancement.mode = night_mode
                 pipeline.settings.attributes.enabled = enable_attributes
+                if pipeline._visualizer is not None:
+                    pipeline._visualizer.show_danger_zone = show_danger_zone
+                # Chargement paresseux (lazy) de TinyCLIP s'il était désactivé au premier lancement
                 if enable_attributes and getattr(pipeline, '_attribute_classifier', None) is None:
                     from src.attribute_classifier import PedestrianAttributeClassifier
                     pipeline._attribute_classifier = PedestrianAttributeClassifier(pipeline.settings.attributes)
                     pipeline._attribute_classifier.initialize(pipeline._device)
 
-            # Parse source: index if digit, else path
+            # Étape 2 : Ouverture du flux vidéo.
+            # Si 'source' est uniquement composée de chiffres (ex. '0'), il s'agit d'une webcam.
+            # On privilégie CAP_DSHOW sous Windows pour une ouverture rapide et stable, avec repli standard.
             video_src = int(source) if source.isdigit() else source
             if isinstance(video_src, int):
                 cap = cv2.VideoCapture(video_src, cv2.CAP_DSHOW)
@@ -255,12 +322,15 @@ class PipelineService:
             max_urban_speed = 60.0
             prev_gray_small = None
 
-            # Ensure clean state for new session (no leftover tracks from previous video/webcam)
+            # Étape 3 : Réinitialisation complète avant de démarrer la lecture.
+            # Indispensable pour effacer d'anciens identifiants ByteTrack d'une session précédente.
             pipeline.reset()
 
+            # Étape 4 : Boucle de traitement trame par trame jusqu'à demande d'arrêt ou fin de fichier.
             while not self._stop_event.is_set():
                 ret, frame = cap.read()
                 if not ret or frame is None:
+                    # Sur fichier MP4 en mode boucle, on revient à la trame 0 et on remet à zéro le tracker
                     if loop_video and not source.isdigit():
                         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                         pipeline.reset()
@@ -273,29 +343,35 @@ class PipelineService:
                         break
 
                 frame_idx += 1
+                # Si frame_skip > 1, on ne traite qu'une image sur N pour soulager le processeur
                 if frame_skip > 1 and (frame_idx % frame_skip) != 0:
                     continue
 
-                # Estimate inter-frame visual motion intensity (lightweight grayscale diff)
+                # Étape 5 : Estimation rapide du mouvement visuel de la scène (flux optique simplifié).
+                # On compare deux miniatures 160x90 en niveaux de gris pour animer la vitesse simulée
+                # uniquement lorsque la caméra ou la scène est réellement en mouvement.
                 curr_gray_small = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (160, 90))
                 motion_score = 0.0
                 if prev_gray_small is not None:
                     motion_score = float(np.mean(cv2.absdiff(curr_gray_small, prev_gray_small)))
                 prev_gray_small = curr_gray_small
 
-                # Run PRADAS pipeline processing with synchronized frame index
+                # Étape 6 : Exécution du pipeline complet PRADAS (Nuit -> YOLO -> ByteTrack -> TinyCLIP -> MiDaS/Sténopé -> Risque/TTC).
+                # On passe explicitement frame_index=frame_idx pour garantir la synchronisation temporelle.
                 annotated, assessments, current_idx = pipeline.process_frame(frame, frame_index=frame_idx)
                 fps = pipeline._perf_monitor.fps if hasattr(pipeline, '_perf_monitor') else 0.0
                 latency_ms = pipeline._perf_monitor.frame_time_ms if hasattr(pipeline, '_perf_monitor') else 0.0
 
-                # Only keep assessments for pedestrians actually seen in the current frame
+                # Étape 7 : Filtrage strict anti-boîtes fantômes.
+                # On ne garde que les évaluations des piétons dont `last_seen_frame == current_idx`,
+                # évitant d'afficher sur le dashboard des tracks déjà sortis du champ de vision.
                 seen_track_ids = {
                     p.track_id for p in pipeline._tracker._tracks.values()
                     if p.last_seen_frame == current_idx
                 } if pipeline._tracker else set()
                 current_assessments = [a for a in assessments if a.track_id in seen_track_ids]
 
-                # Extract risk metrics
+                # Étape 8 : Agrégation du danger global sur la scène (pire niveau de risque et TTC le plus court).
                 highest_risk = "NONE"
                 lowest_ttc = None
 
@@ -312,28 +388,28 @@ class PipelineService:
                         if lowest_ttc is None or a.ttc_seconds < lowest_ttc:
                             lowest_ttc = a.ttc_seconds
 
-                # Simulated adaptive vehicle speed (starts at 0 km/h, ramps up with motion up to 60 km/h urban limit)
+                # Étape 9 : Simulation de la dynamique véhicule (vitesse adaptative 0 -> 60 km/h et décision AEB).
+                # - Danger critique (HIGH ou TTC < 2.5 s) : freinage d'urgence AEB (-10 km/h par trame).
+                # - Danger moyen (MEDIUM) : ralentissement préventif plafonné à 30 km/h.
+                # - Voie libre : accélération proportionnelle au mouvement visuel jusqu'à 60 km/h,
+                #   ou décélération douce si l'image est immobile (ex. feu rouge / webcam fixe).
                 if highest_risk == "HIGH" or (lowest_ttc is not None and lowest_ttc < 2.5):
-                    # Hard AEB Braking!
                     base_speed = max(0.0, base_speed - 10.0)
                 elif highest_risk == "MEDIUM":
-                    # Preventive slowdown capped at 30 km/h
                     if base_speed > 30.0:
                         base_speed = max(30.0, base_speed - 3.0)
                     elif motion_score >= 2.0:
                         base_speed = min(30.0, base_speed + 1.5)
                 else:
                     if motion_score >= 2.0:
-                        # Progressive acceleration proportional to visual motion up to 60 km/h (urban limit)
                         accel_step = min(4.0, max(1.5, motion_score * 0.25))
                         base_speed = min(max_urban_speed, base_speed + accel_step)
                     else:
-                        # Gently coast down when scene is stationary
                         base_speed = max(0.0, base_speed - 1.5)
 
-                # Compress annotated frame to JPEG
+                # Étape 10 : Compression JPEG de la trame annotée pour le streaming MJPEG (/video_feed).
+                # On plafonne la largeur à 1280 px et la qualité JPEG à 78 pour garder un flux fluide sur le web.
                 if annotated is not None:
-                    # Resize slightly for fast web streaming if ultra large
                     h, w = annotated.shape[:2]
                     stream_frame = annotated
                     if w > 1280:
@@ -343,6 +419,7 @@ class PipelineService:
                     _, buf = cv2.imencode(".jpg", stream_frame, [cv2.IMWRITE_JPEG_QUALITY, 78])
                     jpeg_bytes = buf.tobytes()
 
+                    # Publication thread-safe des nouvelles valeurs lues par FastAPI
                     with self._lock:
                         self._latest_jpeg = jpeg_bytes
                         self._fps = fps
@@ -352,7 +429,8 @@ class PipelineService:
                         self._lowest_ttc = lowest_ttc
                         self._simulated_speed_kmh = base_speed
 
-                # Format detailed telemetry message
+                # Étape 11 : Construction du paquet JSON de télémétrie pour le cockpit WebSocket.
+                # Regroupe les compteurs par catégorie (Homme/Femme/Enfant/Inconnu) et la fiche de chaque piéton.
                 category_counts = {"HOMME": 0, "FEMME": 0, "ENFANT": 0, "INCONNU": 0}
                 pedestrians_payload = []
                 for a in current_assessments:
@@ -388,42 +466,50 @@ class PipelineService:
                     "pedestrians": pedestrians_payload,
                 }
 
-                # Broadcast via WebSocket
+                # Étape 12 : Envoi inter-thread asynchrone vers tous les clients WebSocket connectés.
+                # `run_coroutine_threadsafe` planifie `broadcast()` dans la boucle asyncio de FastAPI
+                # sans ralentir ni bloquer le thread vidéo.
                 if self._ws_manager and self._asyncio_loop and self._ws_manager.has_clients:
                     asyncio.run_coroutine_threadsafe(
                         self._ws_manager.broadcast(telemetry),
                         self._asyncio_loop
                     )
 
+            # Fermeture du flux OpenCV et libération des ressources du pipeline
             cap.release()
             pipeline.cleanup()
 
         except Exception as e:
             logger.error(f"Error in pipeline service thread: {e}", exc_info=True)
         finally:
+            # Garantit que le statut repasse à l'arrêt même en cas d'exception imprévue
             with self._lock:
                 self._is_running = False
                 self._highest_risk = "NONE"
                 self._lowest_ttc = None
 
     def _create_standby_frame(self) -> bytes:
-        """Create a futuristic automotive HUD standby screen."""
+        """
+        Génère avec OpenCV une image statique 1280x720 au format JPEG servant d'écran
+        d'attente (HUD Standby) sur le flux vidéo tant qu'aucune source n'est démarrée.
+        """
         img = np.zeros((720, 1280, 3), dtype=np.uint8)
-        img[:] = (15, 20, 28)  # Deep carbon blue
+        img[:] = (15, 20, 28)  # Fond bleu carbone foncé
 
-        # Grid lines
+        # Tracé d'une grille technique d'arrière-plan
         for y in range(0, 720, 60):
             cv2.line(img, (0, y), (1280, y), (25, 32, 45), 1)
         for x in range(0, 1280, 80):
             cv2.line(img, (x, 0), (x, 720), (25, 32, 45), 1)
 
-        # Center target box
+        # Viseur central cyan rappelant un affichage tête haute (HUD) automobile
         cv2.rectangle(img, (340, 200), (940, 520), (0, 240, 255), 2)
         cv2.line(img, (320, 360), (360, 360), (0, 240, 255), 3)
         cv2.line(img, (920, 360), (960, 360), (0, 240, 255), 3)
         cv2.line(img, (640, 180), (640, 220), (0, 240, 255), 3)
         cv2.line(img, (640, 500), (640, 540), (0, 240, 255), 3)
 
+        # Incrustation des messages d'état pour guider l'utilisateur
         cv2.putText(
             img, "PRADAS — ADAS VISION SYSTEM",
             (400, 300), cv2.FONT_HERSHEY_DUPLEX, 1.0, (255, 255, 255), 2
@@ -441,6 +527,6 @@ class PipelineService:
         return buf.tobytes()
 
 
-# Global singleton instance
+# Instance singleton unique importée par api/server.py pour piloter tout le backend vidéo
 pipeline_service = PipelineService()
 

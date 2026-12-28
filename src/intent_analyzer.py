@@ -1,12 +1,12 @@
 """
-PRADAS Pedestrian Intent Analyzer.
+PRADAS — Analyse de Mouvement, Zone de Danger et Intention (intent_analyzer.py).
 
-Estimates pedestrian movement state and crossing intent from temporal
-observations. Uses image-plane motion analysis — NOT real-world trajectory
-estimation (unless camera calibration is provided).
-
-Important: Observable motion is not equivalent to inferred intent.
-This module provides evidence-based state estimates, not certainties.
+Rôle : Analyse la trajectoire passée de chaque piéton suivi (dans le plan image)
+pour calculer sa vitesse, sa direction en degrés et l'évolution de la taille de sa
+boîte. Vérifie via Ray-Casting s'il se trouve dans le couloir trapézoïdal de
+danger devant le véhicule (ou s'en approche), puis estime son état de mouvement
+(immobile, en mouvement, entrée en zone de danger, traversée potentielle) avec
+lissage temporel pour éviter les changements d'état brusques.
 """
 
 import math
@@ -69,6 +69,7 @@ class IntentResult:
     # Smoothed state history
     _state_history: deque = field(default_factory=lambda: deque(maxlen=10))
 
+    # Convertit le résultat d'analyse d'intention en dictionnaire JSON.
     def to_dict(self) -> dict:
         """Convert to JSON-serializable dictionary."""
         return {
@@ -95,6 +96,7 @@ class PedestrianIntentAnalyzer:
     rather than single-frame analysis.
     """
 
+    # Initialise le polygone de zone de danger, les seuils de vitesse et le cache temporel.
     def __init__(
         self,
         danger_zone_config: Optional[DangerZoneConfig] = None,
@@ -127,6 +129,7 @@ class PedestrianIntentAnalyzer:
                     f"frame={frame_width}x{frame_height}, "
                     f"danger_zone_vertices={len(self.dz_config.polygon_normalized)}")
 
+    # Convertit le trapèze normalisé [0, 1] de la zone de danger en pixels réels.
     def _update_danger_zone(self) -> None:
         """Recompute danger zone polygon in pixel coordinates."""
         if self.dz_config.enabled and len(self.dz_config.polygon_normalized) >= 3:
@@ -136,6 +139,7 @@ class PedestrianIntentAnalyzer:
                 self.frame_height
             )
 
+    # Met à jour les dimensions vidéo et recalcule la zone de danger si la résolution change.
     def update_frame_size(self, width: int, height: int) -> None:
         """Update frame dimensions and recompute danger zone."""
         if width != self.frame_width or height != self.frame_height:
@@ -143,11 +147,13 @@ class PedestrianIntentAnalyzer:
             self.frame_height = height
             self._update_danger_zone()
 
+    # Renvoie les sommets du couloir de danger en coordonnées pixels.
     @property
     def danger_zone_pixels(self) -> List[Tuple[int, int]]:
         """Danger zone polygon in pixel coordinates."""
         return self._danger_zone_px
 
+    # Analyse le mouvement et la position de tous les piétons suivis et nettoie le cache expiré.
     def analyze(
         self,
         tracked_pedestrians: List[TrackedPedestrian]
@@ -176,11 +182,12 @@ class PedestrianIntentAnalyzer:
         self._intent_cache.update(results)
         return results
 
+    # Calcule vitesse, direction, évolution de boîte, zone de danger et état d'un piéton.
     def _analyze_single(self, ped: TrackedPedestrian) -> IntentResult:
         """Analyze a single tracked pedestrian."""
         result = IntentResult(track_id=ped.track_id)
 
-        # 1. Compute velocity from position history
+        # Étape 1 : Calcule la vitesse (vx, vy) et l'angle de direction (0°=droite, 90°=bas)
         positions = list(ped.history.centers)
         timestamps = list(ped.history.timestamps) if ped.history.timestamps else None
         vx, vy = compute_velocity(positions, timestamps, window=5)
@@ -189,7 +196,7 @@ class PedestrianIntentAnalyzer:
         result.speed = math.sqrt(vx * vx + vy * vy)
         result.direction_degrees = math.degrees(math.atan2(vy, vx)) % 360
 
-        # 2. Bounding box dynamics
+        # Étape 2 : Mesure l'évolution de la hauteur/surface de la boîte (+ = piéton qui grossit / approche)
         if len(ped.history.bbox_heights) >= 3:
             heights = list(ped.history.bbox_heights)
             result.bbox_height_change_rate = (heights[-1] - heights[-3]) / 3.0
@@ -198,30 +205,30 @@ class PedestrianIntentAnalyzer:
             areas = list(ped.history.bbox_areas)
             result.bbox_area_change_rate = (areas[-1] - areas[-3]) / 3.0
 
-        # 3. Danger zone analysis
+        # Étape 3 : Vérifie la position par rapport à la zone de danger (algorithme Ray-Casting)
         if self.dz_config.enabled and len(self._danger_zone_px) >= 3:
             center = ped.center
             center_float = (float(center[0]), float(center[1]))
 
-            # Check if inside the danger zone
+            # Test d'appartenance au trapèze de danger
             result.in_danger_zone = point_in_polygon(
                 center_float,
                 [(float(x), float(y)) for x, y in self._danger_zone_px]
             )
 
-            # Distance to zone boundary
+            # Distance minimale en pixels jusqu'au bord de la zone de danger
             result.distance_to_zone_px = distance_to_polygon_edge(
                 center_float,
                 [(float(x), float(y)) for x, y in self._danger_zone_px]
             )
 
-            # Check if approaching
+            # Considère le piéton "en approche" s'il est juste à l'extérieur dans la marge définie
             if not result.in_danger_zone:
                 result.approaching_danger_zone = (
                     result.distance_to_zone_px < self._approach_margin
                 )
 
-        # 4. Torso orientation from keypoints
+        # Étape 4 : Estime l'orientation du torse si les keypoints de pose sont disponibles
         from src.detector_pose import PedestrianDetection
         if ped.keypoints is not None:
             temp_det = PedestrianDetection(
@@ -230,14 +237,15 @@ class PedestrianIntentAnalyzer:
             )
             result.torso_orientation = temp_det.estimate_torso_orientation()
 
-        # 5. Classify movement state
+        # Étape 5 : Classe l'état de mouvement (immobile, en approche, traversée potentielle)
         result.state, result.confidence = self._classify_state(result, ped)
 
-        # 6. Apply temporal smoothing
+        # Étape 6 : Lissage temporel pour éviter les changements d'état brusques
         result = self._smooth_state(result)
 
         return result
 
+    # Classe l'état (immobile, en mouvement, approche zone, traversée potentielle).
     def _classify_state(
         self,
         result: IntentResult,
@@ -276,6 +284,7 @@ class PedestrianIntentAnalyzer:
 
         return (IntentState.MOVING, 0.5)
 
+    # Vérifie par produit scalaire si la vitesse du piéton pointe vers la zone de danger.
     def _is_moving_toward_zone(
         self,
         ped: TrackedPedestrian,
@@ -297,10 +306,11 @@ class PedestrianIntentAnalyzer:
         dx_to_zone = zone_cx - cx
         dy_to_zone = zone_cy - cy
 
-        # Dot product of velocity and direction to zone
+        # Produit scalaire entre la vitesse du piéton et le vecteur vers le centre de la zone (> 0 = rapprochement)
         dot = result.velocity_x * dx_to_zone + result.velocity_y * dy_to_zone
         return dot > 0
 
+    # Lisse l'état d'intention sur plusieurs frames pour éviter le clignotement.
     def _smooth_state(self, result: IntentResult) -> IntentResult:
         """Apply temporal smoothing to prevent flickering."""
         if result.track_id in self._intent_cache:
@@ -322,6 +332,7 @@ class PedestrianIntentAnalyzer:
 
         return result
 
+    # Renvoie les sommets du couloir de danger en coordonnées pixels.
     @property
     def danger_zone_pixels(self) -> List[Tuple[int, int]]:
         """Get danger zone polygon in pixel coordinates."""

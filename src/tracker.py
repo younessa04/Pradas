@@ -1,8 +1,11 @@
 """
-PRADAS Multi-Object Pedestrian Tracker.
+PRADAS — Suivi Multi-Objets des Piétons (tracker.py).
 
-Maintains persistent pedestrian IDs across frames using Ultralytics'
-ByteTrack integration. Stores bounded history for temporal analysis.
+Rôle : Suit chaque piéton d'une image à l'autre grâce à l'algorithme ByteTrack
+(Filtre de Kalman + IoU + algorithme Hongrois en 2 tours, avec un repli simple
+par IoU). Attribue un identifiant unique et stable (`track_id` : #1, #2...) à
+chaque personne, conserve un historique borné (positions, tailles, profondeurs)
+pour l'analyse de mouvement et supprime automatiquement les pistes disparues.
 """
 
 import time
@@ -21,6 +24,7 @@ logger = get_logger("tracker")
 @dataclass
 class TrackHistory:
     """Bounded history for a single tracked pedestrian."""
+    # Historique borné (90 dernières frames) pour calculer vitesse, tendance de profondeur et TTC
     centers: deque = field(default_factory=lambda: deque(maxlen=90))
     timestamps: deque = field(default_factory=lambda: deque(maxlen=90))
     bbox_heights: deque = field(default_factory=lambda: deque(maxlen=90))
@@ -59,6 +63,7 @@ class TrackedPedestrian:
     expected_height_m: float = 1.70
     history: TrackHistory = field(default_factory=TrackHistory)
 
+    # Renvoie les coordonnées (x, y) du centre actuel de la piste.
     @property
     def center(self) -> Tuple[float, float]:
         """Current bounding box center."""
@@ -67,11 +72,13 @@ class TrackedPedestrian:
             (self.bbox[1] + self.bbox[3]) / 2.0
         )
 
+    # Renvoie la hauteur actuelle en pixels de la boîte du piéton suivi.
     @property
     def height(self) -> float:
         """Current bounding box height."""
         return max(0.0, self.bbox[3] - self.bbox[1])
 
+    # Renvoie la surface actuelle en pixels² de la boîte du piéton suivi.
     @property
     def area(self) -> float:
         """Current bounding box area."""
@@ -79,6 +86,7 @@ class TrackedPedestrian:
         h = max(0.0, self.bbox[3] - self.bbox[1])
         return w * h
 
+    # Met à jour la boîte, la confiance et l'historique temporel d'un piéton suivi.
     def update(
         self,
         bbox: List[float],
@@ -128,6 +136,7 @@ class PedestrianTracker:
     interface is not available.
     """
 
+    # Initialise le tracker multi-objets (paramètres ByteTrack, device et résolution).
     def __init__(
         self,
         config: Optional[TrackingConfig] = None,
@@ -150,6 +159,7 @@ class PedestrianTracker:
         logger.info(f"PedestrianTracker initialized: imgsz={imgsz}, device={device}, "
                     f"conf={self.config.track_high_thresh}")
 
+    # Associe l'instance du modèle YOLO pour activer la passe unique YOLO + ByteTrack.
     def set_model(self, model) -> None:
         """
         Set the YOLO model reference for built-in tracking.
@@ -159,11 +169,13 @@ class PedestrianTracker:
         """
         self._model = model
 
+    # Met à jour le périphérique (cpu/cuda) et la résolution d'inférence du tracker.
     def set_device_and_imgsz(self, device: str, imgsz: int) -> None:
         """Update tracker device and inference image size."""
         self._device = device
         self._imgsz = imgsz
 
+    # Met à jour toutes les pistes actives à partir de la nouvelle image et des détections.
     def update(
         self,
         frame: np.ndarray,
@@ -186,13 +198,17 @@ class PedestrianTracker:
         Returns:
             List of currently active TrackedPedestrian objects.
         """
+        # Étape 1 : Mémorise le numéro de frame courant
         self._frame_count = frame_index
 
+        # Étape 2 : Utilise en priorité ByteTrack intégré à Ultralytics (passe unique YOLO + suivi)
         if self._use_yolo_track and self._model is not None:
             return self._update_with_yolo_track(frame, detections, frame_index, timestamp)
         else:
+            # Solution de repli : suivi simple par chevauchement IoU si ByteTrack n'est pas disponible
             return self._update_simple(detections, frame_index, timestamp)
 
+    # Met à jour les identifiants via ByteTrack intégré à Ultralytics (Kalman + IoU).
     def _update_with_yolo_track(
         self,
         frame: np.ndarray,
@@ -204,6 +220,7 @@ class PedestrianTracker:
         try:
             from ultralytics import YOLO
 
+            # Étape 1 : Lance YOLO + ByteTrack (Filtre de Kalman + IoU + Hongrois en 2 tours)
             results = self._model.track(
                 frame,
                 persist=True,
@@ -213,7 +230,7 @@ class PedestrianTracker:
                 imgsz=self._imgsz,
                 device=self._device,
                 verbose=False,
-                classes=[0]  # Person only
+                classes=[0]  # Classe 0 = piéton uniquement
             )
 
             if not results or len(results) == 0:
@@ -226,7 +243,7 @@ class PedestrianTracker:
             boxes = result.boxes
             seen_ids = set()
 
-            # Extract keypoints if available
+            # Vérifie si des points clés de pose sont présents
             has_kps = (
                 hasattr(result, 'keypoints') and
                 result.keypoints is not None and
@@ -234,20 +251,21 @@ class PedestrianTracker:
                 len(result.keypoints.data) > 0
             )
 
+            # Étape 2 : Met à jour les pistes existantes ou crée une nouvelle fiche pour chaque ID
             for i in range(len(boxes)):
-                # Get track ID
+                # Ignore toute détection sans identifiant attribué par ByteTrack
                 if boxes.id is None:
                     continue
                 track_id = int(boxes.id[i].cpu().numpy())
                 seen_ids.add(track_id)
 
-                # Bounding box
+                # Extrait les coordonnées [x1, y1, x2, y2] et la confiance
                 xyxy = boxes.xyxy[i].cpu().numpy()
                 bbox = [float(xyxy[0]), float(xyxy[1]),
                         float(xyxy[2]), float(xyxy[3])]
                 conf = float(boxes.conf[i].cpu().numpy())
 
-                # Keypoints
+                # Extraction optionnelle des keypoints
                 kps = None
                 if has_kps and i < len(result.keypoints.data):
                     kp_data = result.keypoints.data[i].cpu().numpy()
@@ -257,13 +275,14 @@ class PedestrianTracker:
                             kp_data = np.hstack([kp_data, conf_col])
                         kps = kp_data
 
-                # Update or create track
+                # Si l'ID existe déjà, met à jour sa position et son historique
                 if track_id in self._tracks:
                     self._tracks[track_id].update(
                         bbox=bbox, confidence=conf, keypoints=kps,
                         frame_index=frame_index, timestamp=timestamp
                     )
                 else:
+                    # Sinon, crée une nouvelle piste TrackedPedestrian avec sa première observation
                     tp = TrackedPedestrian(
                         track_id=track_id,
                         bbox=bbox,
@@ -282,7 +301,7 @@ class PedestrianTracker:
                     tp.history.frame_indices.append(frame_index)
                     self._tracks[track_id] = tp
 
-            # Expire old tracks
+            # Étape 3 : Supprime les pistes absentes depuis trop longtemps (track_buffer)
             self._expire_tracks(frame_index)
 
             return self._get_active_tracks(frame_index)
@@ -292,6 +311,7 @@ class PedestrianTracker:
             self._use_yolo_track = False
             return self._update_simple(detections, frame_index, timestamp)
 
+    # Suivi de repli simple par chevauchement IoU si ByteTrack échoue.
     def _update_simple(
         self,
         detections: List[PedestrianDetection],
@@ -362,13 +382,16 @@ class PedestrianTracker:
         self._expire_tracks(frame_index)
         return self._get_active_tracks(frame_index)
 
+    # Calcule le score Intersection over Union (IoU) entre deux boîtes englobantes.
     def _compute_iou(self, box1: List[float], box2: List[float]) -> float:
         """Compute Intersection over Union between two boxes."""
+        # Coordonnées du rectangle d'intersection entre box1 et box2
         x1 = max(box1[0], box2[0])
         y1 = max(box1[1], box2[1])
         x2 = min(box1[2], box2[2])
         y2 = min(box1[3], box2[3])
 
+        # IoU = Aire(intersection) / Aire(union), compris entre 0 et 1
         inter_area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
         area1 = (box1[2] - box1[0]) * (box1[3] - box1[1])
         area2 = (box2[2] - box2[0]) * (box2[3] - box2[1])
@@ -378,12 +401,14 @@ class PedestrianTracker:
             return 0.0
         return inter_area / union_area
 
+    # Génère le prochain identifiant entier unique disponible pour une nouvelle piste.
     def _next_track_id(self) -> int:
         """Generate next track ID."""
         if not self._tracks:
             return 1
         return max(self._tracks.keys()) + 1
 
+    # Supprime les pistes disparues depuis plus de `track_buffer` frames.
     def _expire_tracks(self, current_frame: int) -> None:
         """Remove tracks that haven't been seen for too long or belong to past sessions."""
         expired = [
@@ -394,6 +419,7 @@ class PedestrianTracker:
             del self._tracks[tid]
             logger.debug(f"Track {tid} expired at frame {current_frame}")
 
+    # Renvoie les pistes actives (vues dans le buffer ou uniquement sur la frame courante).
     def _get_active_tracks(self, current_frame: int, only_current: bool = False) -> List[TrackedPedestrian]:
         """Get tracks seen within the track buffer and not in the future."""
         if only_current:
@@ -406,21 +432,25 @@ class PedestrianTracker:
             if 0 <= (current_frame - track.last_seen_frame) <= self.config.track_buffer
         ]
 
+    # Récupère la fiche TrackedPedestrian associée à un identifiant précis.
     def get_track(self, track_id: int) -> Optional[TrackedPedestrian]:
         """Get a specific track by ID."""
         return self._tracks.get(track_id)
 
+    # Renvoie le nombre de pistes actuellement conservées en mémoire.
     @property
     def active_track_count(self) -> int:
         """Number of currently active tracks."""
         return len(self._tracks)
 
+    # Efface toutes les pistes et l'état interne ByteTrack (évite les boîtes fantômes).
     def reset(self) -> None:
         """
         Reset all tracks.
 
         WARNING: Track IDs are not guaranteed to be globally unique after reset.
         """
+        # Vide les pistes en mémoire et l'état interne ByteTrack d'Ultralytics (évite les boîtes fantômes)
         self._tracks.clear()
         self._frame_count = 0
         if self._model is not None and hasattr(self._model, 'predictor') and self._model.predictor is not None:

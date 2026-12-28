@@ -16,38 +16,41 @@
 \@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Le parcours simple d'une image dans PRADAS, de la caméra jusqu'à l'écran du conducteur.}}{3}{figure.caption.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {3}Comment l'IA détecte les piétons (Deep Learning expliqué simplement)}{3}{section.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Étape 0 : Mieux voir la nuit (\texttt  {VisionEnhancer})}{3}{subsection.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}C'est quoi YOLOv11s ?}{3}{subsection.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Pourquoi a-t-on mélangé deux bases d'images (CrowdHuman + MOT17) ?}{3}{subsection.3.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Comment on a aidé le modèle à bien apprendre ?}{4}{subsection.3.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Les résultats concrets : v1 vs v2 vs v3 (YOLO26s)}{4}{subsection.3.5}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Comparaison simple entre nos trois versions : v1 (base), v2 (YOLOv11s) et v3 finale (YOLO26s).}}{5}{table.caption.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Les courbes confirment que le modèle final YOLO26s apprend proprement sans sur-apprentissage et atteint 63,85\,\% en mAP@0.5:0.95.}}{5}{figure.caption.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4}Comment on suit chaque piéton (Tracking ByteTrack)}{5}{section.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Pourquoi détecter ne suffit pas ?}{5}{subsection.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Comment fonctionne ByteTrack (\texttt  {src/tracker.py}) ?}{5}{subsection.4.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5}Reconnaître Homme, Femme ou Enfant (Architecture Cascade)}{6}{section.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Pourquoi une architecture en 2 étapes (Cascade) ?}{6}{subsection.5.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Schéma complet de l'architecture Cascade : de YOLOv11s à TinyCLIP, puis à l'adaptation de la distance et du risque.}}{6}{figure.caption.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Comment TinyCLIP fonctionne simplement ?}{7}{subsection.5.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Exemple réel sur \texttt  {MOT17-13.mp4} : 17 piétons actifs sans boîtes fantômes. Le piéton net au premier plan à droite (\texttt  {ID:3}) est classé \texttt  {[HOMME]} à \texttt  {13.0m}, tandis que les piétons lointains restent prudemment sans faux label.}}{7}{figure.caption.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {6}Comment calculer la distance et le danger sans LiDAR ?}{7}{section.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Le principe tout simple de la caméra sténopé}{7}{subsection.6.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Illustration simple du modèle sténopé : la taille du piéton sur le capteur permet de retrouver la distance réelle $Z$.}}{8}{figure.caption.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Pourquoi la catégorie (Homme / Femme / Enfant) améliore la distance ?}{8}{subsection.6.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}Deuxième sécurité : MiDaS + correction gros plan webcam}{8}{subsection.6.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.4}Zone de danger, TTC et Priorité Enfant}{8}{subsection.6.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {7}Le Tableau de Bord Automobile (Cockpit Web Temps Réel)}{9}{section.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Comment communiquent l'IA et la page Web ?}{9}{subsection.7.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Aperçu visuel du Cockpit Numérique PRADAS v2.1 en fonctionnement réel.}}{10}{figure.caption.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {8}Organisation du Projet \& Aide-Mémoire Soutenance}{10}{section.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Quel dossier fait quoi dans le code ?}{10}{subsection.8.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Plan complet des dossiers et fichiers du projet PRADAS.}}{10}{table.caption.9}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}6 questions fréquentes du jury (et comment répondre simplement)}{11}{subsection.8.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {9}Dictionnaire Complet des Termes Techniques \& Maths Expliquées Simplement}{12}{section.9}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.1}Deep Learning, Réseaux de Neurones \& Entraînement}{12}{subsection.9.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.2}Détection d'Objets (YOLO) \& Métriques d'Évaluation}{13}{subsection.9.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.3}Prétraitement d'Image Nocturne (Vision par Ordinateur)}{15}{subsection.9.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.4}Suivi Multi-Objets (Tracking MOT)}{15}{subsection.9.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.5}Classification Sémantique en Cascade (TinyCLIP)}{16}{subsection.9.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.6}Géométrie Optique, Distance, Sécurité ADAS \& Architecture Web}{16}{subsection.9.6}\protected@file@percent }
-\gdef \@abspage@last{19}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}C'est quoi YOLO (et notre évolution v1 $\to $ v2 $\to $ v3) ?}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Comment nous utilisons YOLO26s (v3) : Backbone, Neck, Head et 4 étapes détaillées}{3}{subsection.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Fonctionnement détaillé de YOLO26s dans PRADAS : de l'image brute (\texttt  {1280px}) jusqu'aux boîtes finales sans NMS, illustré sur une vraie image de \texttt  {MOT17-13}.}}{5}{figure.caption.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Pourquoi a-t-on mélangé deux bases d'images (CrowdHuman + MOT17) ?}{6}{subsection.3.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Détail exact des 14 séquences vidéo et du nombre d'images du dataset MOT17.}}{7}{table.caption.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Comment on a aidé le modèle à bien apprendre ?}{7}{subsection.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.6}Les résultats concrets : v1 vs v2 vs v3 (YOLO26s)}{8}{subsection.3.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Comparaison simple entre nos trois versions : v1 (base), v2 (YOLOv11s) et v3 finale (YOLO26s).}}{8}{table.caption.7}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Les courbes confirment que le modèle final YOLO26s apprend proprement sans sur-apprentissage et atteint 63,85\,\% en mAP@0.5:0.95.}}{8}{figure.caption.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Comment on suit chaque piéton (Tracking ByteTrack)}{9}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Pourquoi détecter ne suffit pas ?}{9}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Comment fonctionne ByteTrack (\texttt  {src/tracker.py}) ?}{9}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Reconnaître Homme, Femme ou Enfant (Architecture Cascade)}{9}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Pourquoi une architecture en 2 étapes (Cascade) ?}{9}{subsection.5.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Schéma complet de l'architecture Cascade : de YOLOv11s à TinyCLIP, puis à l'adaptation de la distance et du risque.}}{10}{figure.caption.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Comment TinyCLIP fonctionne simplement ?}{10}{subsection.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Exemple réel sur \texttt  {MOT17-13.mp4} : 17 piétons actifs sans boîtes fantômes. Le piéton net au premier plan à droite (\texttt  {ID:3}) est classé \texttt  {[HOMME]} à \texttt  {13.0m}, tandis que les piétons lointains restent prudemment sans faux label.}}{11}{figure.caption.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}Comment calculer la distance et le danger sans LiDAR ?}{11}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Le principe tout simple de la caméra sténopé}{11}{subsection.6.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Illustration simple du modèle sténopé : la taille du piéton sur le capteur permet de retrouver la distance réelle $Z$.}}{12}{figure.caption.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Pourquoi la catégorie (Homme / Femme / Enfant) améliore la distance ?}{12}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}Deuxième sécurité : MiDaS + correction gros plan webcam}{12}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4}Zone de danger, TTC et Priorité Enfant}{12}{subsection.6.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Le Tableau de Bord Automobile (Cockpit Web Temps Réel)}{13}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Comment communiquent l'IA et la page Web ?}{13}{subsection.7.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Aperçu visuel du Cockpit Numérique PRADAS v2.1 en fonctionnement réel.}}{13}{figure.caption.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Organisation du Projet \& Aide-Mémoire Soutenance}{14}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Quel dossier fait quoi dans le code ?}{14}{subsection.8.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Plan complet des dossiers et fichiers du projet PRADAS.}}{14}{table.caption.13}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}7 questions fréquentes du jury (et comment répondre simplement)}{15}{subsection.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Dictionnaire Complet des Termes Techniques \& Maths Expliquées Simplement}{16}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.1}Deep Learning, Réseaux de Neurones \& Entraînement}{16}{subsection.9.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.2}Détection d'Objets (YOLO) \& Métriques d'Évaluation}{18}{subsection.9.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.3}Prétraitement d'Image Nocturne (Vision par Ordinateur)}{19}{subsection.9.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.4}Suivi Multi-Objets (Tracking MOT)}{19}{subsection.9.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.5}Classification Sémantique en Cascade (TinyCLIP)}{20}{subsection.9.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.6}Géométrie Optique, Distance, Sécurité ADAS \& Architecture Web}{20}{subsection.9.6}\protected@file@percent }
+\gdef \@abspage@last{23}

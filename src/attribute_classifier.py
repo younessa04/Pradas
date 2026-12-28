@@ -1,15 +1,16 @@
 """
-PRADAS Stage-2 Pedestrian Attribute Classifier (Cascade Architecture).
+PRADAS — Classification Sémantique en Cascade : Homme / Femme / Enfant (attribute_classifier.py).
 
-Classifies detected pedestrian crops into semantic categories:
-    - HOMME (adult male, nominal height ~1.72m)
-    - FEMME (adult female, nominal height ~1.59m)
-    - ENFANT (child, nominal height ~1.30m — triggers Euro NCAP child priority)
-    - INCONNU (uncertain or small/distant crop, nominal height ~1.70m)
+Rôle : Deuxième étage optionnel (Safety-First) utilisant TinyCLIP (Zero-Shot
+Vision-Langage) sur les vignettes des piétons déjà détectés et suivis, sans
+jamais dégrader le rappel de YOLO :
+    - HOMME   (taille nominale ~1,72 m)
+    - FEMME   (taille nominale ~1,59 m)
+    - ENFANT  (taille nominale ~1,30 m — déclenche la priorité enfant Euro NCAP)
+    - INCONNU (cas trop petit, flou ou incertain, taille ~1,70 m)
 
-Uses a lightweight pretrained TinyCLIP vision-language encoder with
-precomputed prompt-ensembled class prototypes and per-track temporal smoothing
-so Stage-1 YOLOv11 detection recall is never compromised.
+Inclut : recadrage carré letterbox des 72 % supérieurs (anti-troncature tête),
+débiaisage sur image grise neutre, porte de prudence et mise en cache temporelle.
 """
 
 from dataclasses import dataclass, field
@@ -34,12 +35,14 @@ class PedestrianCategory(str, Enum):
     INCONNU = "INCONNU"
 
 
+# Ordre fixe des 3 classes sémantiques comparées dans TinyCLIP
 _CATEGORY_ORDER: Tuple[PedestrianCategory, ...] = (
     PedestrianCategory.HOMME,
     PedestrianCategory.FEMME,
     PedestrianCategory.ENFANT,
 )
 
+# Descriptions textuelles (prompt ensemble) encodées une seule fois au démarrage
 _DEFAULT_PROMPTS: Dict[PedestrianCategory, List[str]] = {
     PedestrianCategory.HOMME: [
         "a photo of a man",
@@ -72,6 +75,7 @@ class PedestrianAttribute:
     probabilities: Dict[str, float] = field(default_factory=dict)
     samples_count: int = 0
 
+    # Convertit la fiche d'attributs du piéton en dictionnaire JSON (API/WebSocket).
     def to_dict(self) -> dict:
         """Convert to JSON-serializable dictionary."""
         return {
@@ -84,6 +88,7 @@ class PedestrianAttribute:
         }
 
 
+# Extrait proprement le tenseur de caractéristiques quelle que soit la version de transformers.
 def _extract_tensor(out: Any):
     """Safely extract feature tensor across transformers 4.x / 5.x return types."""
     if hasattr(out, "pooler_output") and out.pooler_output is not None:
@@ -104,10 +109,11 @@ class PedestrianAttributeClassifier:
         - Per-track temporal probability averaging & frame-interval caching
     """
 
+    # Initialise la configuration, l'état du modèle TinyCLIP et le cache par piéton suivi.
     def __init__(self, config: Optional[AttributeConfig] = None):
         self.config = config or AttributeConfig()
-        self._model = None
-        self._processor = None
+        self._model: Any = None
+        self._processor: Any = None
         self._device: str = "cpu"
         self._initialized: bool = False
         self._text_features = None
@@ -115,11 +121,13 @@ class PedestrianAttributeClassifier:
         self._logit_scale: float = 100.0
         self._track_state: Dict[int, Dict[str, Any]] = {}
 
+    # Indique si le modèle TinyCLIP a bien été chargé en mémoire.
     @property
     def is_initialized(self) -> bool:
         """Whether the Stage-2 model has been loaded."""
         return self._initialized
 
+    # Charge TinyCLIP, précalcule les prototypes texte et mesure le biais sur image grise.
     def initialize(self, device: str = "cpu") -> bool:
         """Load the pretrained TinyCLIP model and precompute text prototypes."""
         if not self.config.enabled:
@@ -138,7 +146,7 @@ class PedestrianAttributeClassifier:
             self._model.to(device)
             self._model.eval()
 
-            # Precompute L2-normalized class prototype embeddings from prompt ensemble
+            # Étape 1 : Précalcule un vecteur prototype (normalisé L2) pour chaque classe texte
             prototypes = []
             with torch.inference_mode():
                 for cat in _CATEGORY_ORDER:
@@ -156,7 +164,7 @@ class PedestrianAttributeClassifier:
                 if hasattr(self._model, "logit_scale"):
                     self._logit_scale = float(self._model.logit_scale.exp().clamp(max=100.0).item())
 
-                # Measure and store zero-signal prior bias using a neutral gray image
+                # Étape 2 : Mesure le biais a priori sur une image grise neutre (pour corriger tout favoritisme)
                 gray_img = Image.fromarray(np.full((224, 224, 3), 128, dtype=np.uint8))
                 gray_inputs = self._processor(images=[gray_img], return_tensors="pt")
                 gray_inputs = {k: v.to(device) for k, v in gray_inputs.items()}
@@ -179,6 +187,7 @@ class PedestrianAttributeClassifier:
             self._prior_bias = None
             return False
 
+    # Renvoie la taille moyenne en mètres selon la catégorie (H=1,72 m, F=1,59 m, Enfant=1,30 m).
     def get_expected_height(self, category: PedestrianCategory) -> float:
         """Return nominal anthropometric height (meters) for pinhole distance estimation."""
         mapping = {
@@ -189,6 +198,7 @@ class PedestrianAttributeClassifier:
         }
         return float(mapping.get(category, self.config.height_default_m))
 
+    # Découpe les 72 % supérieurs du piéton dans un carré gris (letterbox anti-troncature tête).
     def _extract_crop(self, frame: np.ndarray, bbox: List[float]) -> Optional[Image.Image]:
         """
         Extract a square letterboxed RGB PIL crop preserving head & upper body.
@@ -205,7 +215,7 @@ class PedestrianAttributeClassifier:
         bw = x2 - x1
         bh = y2 - y1
 
-        # Scale minimum crop gate proportionally only for sub-HD videos (< 720p, e.g. 478p dashcam)
+        # Étape 1 : Adapte la taille minimale de découpe pour les vidéos < 720p (ex. 478p dashcam)
         scale = min(1.0, (h_img / 720.0) ** 1.2) if h_img > 0 else 1.0
         eff_min_h = max(45, int(round(self.config.min_crop_height * scale)))
         eff_min_w = max(20, int(round(self.config.min_crop_width * scale)))
@@ -213,10 +223,11 @@ class PedestrianAttributeClassifier:
         if bh < eff_min_h or bw < eff_min_w:
             return None
 
-        # Keep head + upper torso for tall standing boxes so CLIP focuses on informative cues
+        # Étape 2 : Conserve les 72 % supérieurs (tête + épaules) pour les piétons debout
         y2_eff = y1 + bh * 0.72 if bh > bw * 1.4 else y2
         eff_h = y2_eff - y1
 
+        # Étape 3 : Ajoute une légère marge de sécurité (5 %) et borne aux limites de l'image
         pad_x = bw * 0.05
         pad_y = eff_h * 0.05
         cx1 = int(max(0, round(x1 - pad_x)))
@@ -231,6 +242,7 @@ class PedestrianAttributeClassifier:
         if crop_bgr.size == 0:
             return None
 
+        # Étape 4 : Convertit BGR -> RGB et place dans un carré gris neutre (letterbox anti-troncature)
         crop_rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB)
         ch, cw = crop_rgb.shape[:2]
         if ch != cw:
@@ -243,6 +255,7 @@ class PedestrianAttributeClassifier:
 
         return Image.fromarray(crop_rgb)
 
+    # Lance la classification TinyCLIP par lots (similarité cosinus débiaisée + Softmax).
     def classify_crops(self, crops: List[Image.Image]) -> List[Dict[str, float]]:
         """Run batched vision-language classification on pedestrian crops."""
         if not crops or not self._initialized or self._model is None:
@@ -258,10 +271,12 @@ class PedestrianAttributeClassifier:
                 batch = crops[i:i + bs]
                 inputs = self._processor(images=batch, return_tensors="pt")
                 inputs = {k: v.to(self._device) for k, v in inputs.items()}
+                # Étape 1 : Encode l'image en vecteur normalisé L2 dans l'espace 512D de TinyCLIP
                 raw_img = self._model.get_image_features(**inputs)
                 img_feats = _extract_tensor(raw_img).float()
                 img_feats = img_feats / img_feats.norm(dim=-1, keepdim=True).clamp(min=1e-6)
 
+                # Étape 2 : Produit scalaire (similarité cosinus) * 100 - biais gris, puis Softmax -> [0 %, 100 %]
                 logits = self._logit_scale * (img_feats @ self._text_features.T)
                 if self._prior_bias is not None:
                     logits = logits - self._prior_bias
@@ -275,6 +290,7 @@ class PedestrianAttributeClassifier:
 
         return results
 
+    # Détermine la catégorie finale (ou INCONNU via la porte de prudence) depuis les probabilités moyennes.
     def _build_attribute(
         self,
         track_id: int,
@@ -289,6 +305,7 @@ class PedestrianAttributeClassifier:
         margin = best_prob - second_prob
         best_cat = _CATEGORY_ORDER[best_idx]
 
+        # Porte de prudence : classe en INCONNU si la confiance ou la marge d'écart est insuffisante
         if best_prob < self.config.confidence_threshold or margin < self.config.min_margin:
             best_cat = PedestrianCategory.INCONNU
 
@@ -302,6 +319,7 @@ class PedestrianAttributeClassifier:
             samples_count=samples_count,
         )
 
+    # Classifie les piétons actifs avec mise en cache et moyenne temporelle par track_id.
     def classify_tracked(
         self,
         frame: np.ndarray,
@@ -401,6 +419,7 @@ class PedestrianAttributeClassifier:
 
         return output
 
+    # Vide l'historique de classification entre deux sessions ou changements de vidéo.
     def reset(self) -> None:
         """Clear cached per-track classification state."""
         self._track_state.clear()

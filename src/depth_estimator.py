@@ -1,13 +1,15 @@
 """
-PRADAS Monocular Depth Estimation.
+PRADAS — Estimation de Profondeur et Distance sans LiDAR (depth_estimator.py).
 
-Uses MiDaS for relative depth estimation. Returns relative depth values,
-NOT calibrated metric distances. Supports optional metric depth extension
-when calibration data is available.
+Rôle : Estime la profondeur relative d'une scène monoculaire via le réseau
+MiDaS (valeur dans [0, 1], plus grande = plus proche), extrait la médiane sur
+la boîte rétrécie de 20 % pour chaque piéton, puis calcule une distance en mètres
+par fusion hybride entre :
+    - le modèle optique sténopé adaptatif Z = (f_y * H_réel) / h_px ;
+    - la profondeur relative MiDaS (poids 0 % en gros plan <= 1,8 m, jusqu'à 40 % >= 5 m).
 
-CRITICAL LIMITATION:
-    MiDaS produces RELATIVE depth, not metric distance in meters.
-    Never label relative depth values as meters without valid calibration.
+Limite importante : MiDaS fournit une profondeur RELATIVE (sans unité métrique)
+tant qu'aucune calibration caméra physique n'est renseignée.
 """
 
 import cv2
@@ -34,6 +36,7 @@ class MiDaSDepthEstimator:
         _calibration: Optional calibration parameters for metric conversion.
     """
 
+    # Initialise la configuration MiDaS et les paramètres de calibration optionnels.
     def __init__(self, config: Optional[DepthConfig] = None):
         """
         Args:
@@ -46,6 +49,7 @@ class MiDaSDepthEstimator:
         self._initialized = False
         self._calibration: Optional[dict] = None  # For future metric extension
 
+    # Charge le modèle de profondeur MiDaS et sa transformation d'entrée (une seule fois).
     def initialize(self, device: str = "cpu") -> bool:
         """
         Load the MiDaS model and preprocessing transform.
@@ -64,7 +68,7 @@ class MiDaSDepthEstimator:
 
             logger.info(f"Loading MiDaS model: {model_type} on {device}")
 
-            # Load MiDaS via torch hub
+            # Étape 1 : Charge le modèle MiDaS (ex. MiDaS_small) via torch.hub
             self._model = torch.hub.load(
                 "intel-isl/MiDaS", model_type,
                 trust_repo=True
@@ -72,7 +76,7 @@ class MiDaSDepthEstimator:
             self._model.to(device)
             self._model.eval()
 
-            # Load the appropriate transform
+            # Étape 2 : Charge la transformation de prétraitement adaptée au modèle choisi
             midas_transforms = torch.hub.load(
                 "intel-isl/MiDaS", "transforms",
                 trust_repo=True
@@ -92,11 +96,13 @@ class MiDaSDepthEstimator:
             self._initialized = False
             return False
 
+    # Indique si le modèle MiDaS est prêt à estimer la profondeur.
     @property
     def is_initialized(self) -> bool:
         """Check if the model is ready for inference."""
         return self._initialized and self._model is not None
 
+    # Génère la carte de profondeur relative normalisée [0, 1] (plus élevé = plus proche).
     def estimate_depth(self, frame: np.ndarray) -> Optional[np.ndarray]:
         """
         Estimate relative depth map for the given frame.
@@ -121,17 +127,17 @@ class MiDaSDepthEstimator:
 
             h, w = frame.shape[:2]
 
-            # Convert BGR to RGB for MiDaS
+            # Étape 1 : Convertit l'image BGR (OpenCV) en RGB (attendu par MiDaS)
             frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
-            # Apply MiDaS transform
+            # Étape 2 : Applique le redimensionnement et la normalisation propres à MiDaS
             input_batch = self._transform(frame_rgb).to(self._device)
 
-            # Run inference without gradient tracking
+            # Étape 3 : Inférence sans calcul de gradient (mode évaluation rapide)
             with torch.no_grad():
                 prediction = self._model(input_batch)
 
-                # Resize to original frame dimensions
+                # Redimensionne la carte de profondeur à la taille exacte de la vidéo originale
                 prediction = torch.nn.functional.interpolate(
                     prediction.unsqueeze(1),
                     size=(h, w),
@@ -141,8 +147,7 @@ class MiDaSDepthEstimator:
 
             depth_map = prediction.cpu().numpy()
 
-            # MiDaS output: larger values = farther away (inverse depth varies by model)
-            # Normalize to [0, 1] range
+            # Étape 4 : Normalise la profondeur relative dans l'intervalle [0, 1] (plus haut = plus proche)
             depth_min = depth_map.min()
             depth_max = depth_map.max()
             if depth_max - depth_min > 1e-6:
@@ -156,6 +161,7 @@ class MiDaSDepthEstimator:
             logger.error(f"Depth estimation error: {e}")
             return None
 
+    # Extrait la profondeur médiane d'un piéton sur sa boîte rétrécie de 20 %.
     def get_pedestrian_depth(
         self,
         depth_map: np.ndarray,
@@ -193,7 +199,7 @@ class MiDaSDepthEstimator:
 
         x1, y1, x2, y2 = bbox[:4]
 
-        # Shrink the ROI to focus on the body center
+        # Rétrécit la région (ROI) de 20 % vers le centre pour éviter de mesurer le décor arrière
         bw = x2 - x1
         bh = y2 - y1
         x1_s = int(max(0, x1 + bw * sf))
@@ -208,10 +214,11 @@ class MiDaSDepthEstimator:
         if roi.size == 0:
             return None
 
-        # Use median for robustness against outliers
+        # Prend la médiane (robuste aux pixels aberrants)
         median_depth = float(np.median(roi))
         return median_depth
 
+    # Convertit la carte de profondeur en image couleur (colormap MAGMA) pour inspection.
     def depth_to_visualization(self, depth_map: np.ndarray) -> np.ndarray:
         """
         Convert depth map to a colored visualization.
@@ -231,6 +238,7 @@ class MiDaSDepthEstimator:
         colored = cv2.applyColorMap(depth_vis, cv2.COLORMAP_MAGMA)
         return colored
 
+    # Enregistre les paramètres affines (scale, offset) d'une calibration caméra physique.
     def set_calibration(
         self,
         scale: float,
@@ -255,6 +263,7 @@ class MiDaSDepthEstimator:
         }
         logger.info(f"Depth calibration set: scale={scale}, offset={offset}, unit={unit}")
 
+    # Calcule la distance en mètres par fusion hybride Sténopé adaptatif + MiDaS (et correctif gros plan).
     def get_metric_distance(
         self,
         relative_depth: Optional[float],
@@ -275,6 +284,7 @@ class MiDaSDepthEstimator:
         Returns:
             Estimated distance in meters, or None if inputs are invalid.
         """
+        # Étape 1 : Si une calibration affine est configurée, l'utilise directement
         if self._calibration is not None and relative_depth is not None:
             try:
                 distance = self._calibration["scale"] * relative_depth + self._calibration["offset"]
@@ -282,23 +292,24 @@ class MiDaSDepthEstimator:
             except (KeyError, TypeError):
                 pass
 
-        # When no calibration is configured and no bbox is provided, return None
+        # Sans calibration ni boîte englobante, impossible de calculer une distance en mètres
         if bbox is None:
             return None
 
-        # Pinhole optical geometry when bbox is provided: d = (H_eff * f_y) / h_bbox
+        # Étape 2 : Modèle optique sténopé (Thalès) : d_geom = (H_eff * f_y) / h_bbox
         if len(bbox) >= 4:
             bw = max(1.0, float(bbox[2] - bbox[0]))
             bh = max(1.0, float(bbox[3] - bbox[1]))
             fh = max(360, frame_height)
-            fy = 0.9 * fh
+            fy = 0.9 * fh  # Focale verticale approximative en pixels
+            # Utilise la hauteur anthropométrique adaptée (Homme/Femme/Enfant) ou 1,70 m par défaut
             h_real = float(expected_height_m) if (expected_height_m is not None and expected_height_m > 0.3) else 1.70
 
             aspect = bw / bh
             height_ratio = bh / fh
             touches_bottom = float(bbox[3]) >= 0.94 * fh
 
-            # Truncated close-up upper-body correction (e.g. webcam close-up cut off at bottom edge)
+            # Étape 3 : Correctif troncature gros plan (ex. buste seul devant webcam coupé en bas)
             if touches_bottom and aspect > 0.60:
                 visible_fraction = max(0.28, min(1.0, 0.45 / aspect))
                 h_eff = h_real * visible_fraction
@@ -307,9 +318,11 @@ class MiDaSDepthEstimator:
 
             d_geom = (h_eff * fy) / bh
 
+            # Étape 4 : Fusion hybride adaptative Sténopé + MiDaS
             if relative_depth is not None and 0.0 <= relative_depth <= 1.0:
+                # Conversion linéaire de la profondeur relative MiDaS vers une plage urbaine [0.8m, 22.8m]
                 d_rel = 0.8 + (1.0 - relative_depth) * 22.0
-                # Adaptive MiDaS fusion: frame-normalized MiDaS degrades on close-ups dominating the view
+                # Poids MiDaS = 0 % en gros plan (<= 1.8m), montée progressive jusqu'à 40 % à partir de 5m
                 if height_ratio >= 0.55 or d_geom <= 1.8:
                     w_midas = 0.0
                 elif d_geom < 5.0:
@@ -319,6 +332,7 @@ class MiDaSDepthEstimator:
                 dist = (1.0 - w_midas) * d_geom + w_midas * d_rel
             else:
                 dist = d_geom
+            # Borne la distance finale entre 0,4 m et 60 m
             return max(0.4, min(60.0, round(float(dist), 1)))
 
         return None

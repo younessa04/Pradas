@@ -1,10 +1,12 @@
 """
-PRADAS Central Processing Pipeline.
+PRADAS — Pipeline Central d'Orchestration (pipeline.py).
 
-Orchestrates all modules: enhancement, detection, tracking, depth estimation,
-intent analysis, risk assessment, visualization, and event publication.
-
-Models are initialized once. Frame processing follows a defined stage order.
+Rôle : Chef d'orchestre du système PRADAS. Initialise tous les modules IA une
+seule fois au démarrage, puis traite chaque image vidéo dans un ordre strict en
+8 étapes : rehaussement nuit, détection YOLO (passe unique avec ByteTrack),
+suivi multi-objets, classification TinyCLIP, profondeur MiDaS + distance Sténopé
+(avec cache sur CPU), analyse de zone de danger, évaluation du risque/TTC,
+rendu graphique et publication des alertes (WebSocket).
 """
 
 import os
@@ -37,6 +39,7 @@ class PedestrianRiskPipeline:
     output with risk assessments.
     """
 
+    # Initialise la configuration globale et prépare tous les emplacements de modules IA.
     def __init__(self, settings: Optional[Settings] = None):
         """
         Args:
@@ -77,6 +80,7 @@ class PedestrianRiskPipeline:
 
         logger.info(f"Pipeline created: device={self._device}")
 
+    # Enregistre la fonction de rappel utilisée pour publier les alertes (ex. WebSocket).
     def set_event_callback(self, callback) -> None:
         """
         Set callback for publishing risk events (e.g., to WebSocket).
@@ -86,6 +90,7 @@ class PedestrianRiskPipeline:
         """
         self._event_callback = callback
 
+    # Charge une seule fois tous les modules IA (Enhancer, YOLO, ByteTrack, TinyCLIP, MiDaS).
     def initialize_models(self) -> bool:
         """
         Initialize all AI models and processing modules.
@@ -190,6 +195,7 @@ class PedestrianRiskPipeline:
         logger.info(f"Model initialization {'COMPLETE' if success else 'INCOMPLETE'}.")
         return success
 
+    # Ouvre une source vidéo (fichier MP4, dossier MOT17, webcam ou flux RTSP).
     def open_video_source(self, source: Optional[str] = None) -> bool:
         """
         Open the video source (file, webcam, or RTSP).
@@ -250,6 +256,7 @@ class PedestrianRiskPipeline:
 
         return True
 
+    # Configure l'enregistrement de la vidéo annotée au bon framerate temps réel.
     def _setup_video_writer(self, output_path: str, fps: float) -> None:
         """Set up output video writer with correct real-time playback framerate."""
         try:
@@ -272,6 +279,7 @@ class PedestrianRiskPipeline:
             logger.error(f"Video writer setup error: {e}")
             self._writer = None
 
+    # Exécute les 8 étapes complètes du pipeline sur une seule image et renvoie l'image annotée.
     def process_frame(
         self,
         frame: np.ndarray,
@@ -298,14 +306,12 @@ class PedestrianRiskPipeline:
         self._perf_monitor.start_frame()
         timestamp = time.time()
 
-        # Stage 1: Low-light enhancement
+        # Étape 1 : Rehaussement nocturne automatique (Gamma + CLAHE uniquement si image sombre)
         with self._perf_monitor.stage("enhancement"):
             if self._enhancer:
                 frame = self._enhancer.enhance(frame)
 
-        # Stage 2: Detection and pose
-        # Optimization: when tracker runs Ultralytics YOLO+ByteTrack directly in one pass,
-        # avoid running a redundant duplicate YOLO forward pass in Stage 2 (2x speedup on CPU).
+        # Étape 2 : Détection YOLO (évite un double appel YOLO quand ByteTrack exécute déjà la passe unique)
         tracker_runs_yolo = bool(
             self._tracker
             and getattr(self._tracker, "_use_yolo_track", False)
@@ -316,7 +322,7 @@ class PedestrianRiskPipeline:
             if not tracker_runs_yolo and self._detector and self._detector.is_initialized:
                 detections = self._detector.detect(frame, self._frame_index)
 
-        # Stage 3: Tracking
+        # Étape 3 : Suivi multi-objets ByteTrack (conserve un track_id unique par piéton)
         with self._perf_monitor.stage("tracking"):
             tracked: List[TrackedPedestrian] = []
             if self._tracker:
@@ -324,7 +330,7 @@ class PedestrianRiskPipeline:
                     frame, detections, self._frame_index, timestamp
                 )
 
-        # Stage 3b: Pedestrian attribute classification (Homme / Femme / Enfant)
+        # Étape 3b : Classification sémantique en cascade (TinyCLIP : Homme / Femme / Enfant)
         attributes: Dict[int, PedestrianAttribute] = {}
         with self._perf_monitor.stage("attributes"):
             if (
@@ -335,6 +341,7 @@ class PedestrianRiskPipeline:
                 attributes = self._attribute_classifier.classify_tracked(
                     frame, tracked, self._frame_index
                 )
+                # Attache la catégorie et la hauteur adaptée à chaque piéton suivi
                 for ped in tracked:
                     attr = attributes.get(ped.track_id)
                     if attr is not None:
@@ -342,13 +349,14 @@ class PedestrianRiskPipeline:
                         ped.category_confidence = attr.confidence
                         ped.expected_height_m = attr.estimated_height_m
 
-        # Stage 4: Depth estimation
+        # Étape 4 : Estimation de profondeur MiDaS + distance métrique (Sténopé adaptatif)
         depth_values: Dict[int, Optional[float]] = {}
         metric_distances: Dict[int, Optional[float]] = {}
         depth_map = None
 
         with self._perf_monitor.stage("depth"):
             if tracked and self._depth_estimator and self._depth_estimator.is_initialized:
+                # Sur CPU, met en cache la carte MiDaS toutes les 4 images pour gagner en fluidité
                 depth_interval = 4 if self._device == "cpu" else 1
                 need_recompute = (
                     self._last_depth_map is None
@@ -369,10 +377,10 @@ class PedestrianRiskPipeline:
                             depth_map, ped.bbox
                         )
                         depth_values[ped.track_id] = rel_depth
-                        # Update track history with depth
+                        # Stocke la profondeur relative dans l'historique du piéton
                         if rel_depth is not None:
                             ped.history.depths.append(rel_depth)
-                        # Metric distance (calibrated or optical geometry with adaptive height)
+                        # Calcule la distance estimée en mètres (fusion Sténopé + MiDaS)
                         h_frame = frame.shape[0] if frame is not None else 720
                         metric_dist = self._depth_estimator.get_metric_distance(
                             rel_depth,
@@ -382,13 +390,27 @@ class PedestrianRiskPipeline:
                         )
                         metric_distances[ped.track_id] = metric_dist
 
-        # Stage 5: Intent analysis
+        # Étape 5 : Analyse d'intention & zone de danger (initialisation/redimensionnement auto pour le Cockpit Web)
+        h_f, w_f = frame.shape[:2]
+        if (
+            self._intent_analyzer is None
+            or self._frame_width != w_f
+            or self._frame_height != h_f
+        ):
+            self._frame_width = w_f
+            self._frame_height = h_f
+            self._intent_analyzer = PedestrianIntentAnalyzer(
+                danger_zone_config=self.settings.danger_zone,
+                frame_width=w_f,
+                frame_height=h_f,
+            )
+
         intent_results: Dict[int, IntentResult] = {}
         with self._perf_monitor.stage("intent"):
             if self._intent_analyzer:
                 intent_results = self._intent_analyzer.analyze(tracked)
 
-        # Stage 6: Risk assessment
+        # Étape 6 : Évaluation du risque et calcul du TTC (+ priorité Enfant Euro NCAP)
         risk_assessments: List[RiskAssessment] = []
         with self._perf_monitor.stage("risk"):
             if self._risk_engine:
@@ -399,7 +421,7 @@ class PedestrianRiskPipeline:
                     attributes=attributes,
                 )
 
-        # Stage 7: Visualization
+        # Étape 7 : Rendu graphique (boîtes, zone de danger, distance, TTC, flèche de mouvement, HUD)
         with self._perf_monitor.stage("visualization"):
             danger_zone_px = None
             if self._intent_analyzer:
@@ -419,7 +441,7 @@ class PedestrianRiskPipeline:
                     frame_time_ms=self._perf_monitor.frame_time_ms,
                 )
 
-        # Stage 8: Publish events
+        # Étape 8 : Publication des alertes vers le callback (ex. WebSocket FastAPI)
         if self._event_callback and risk_assessments:
             alertable = self._risk_engine.get_alertable_assessments(risk_assessments) if self._risk_engine else []
             if alertable:
@@ -440,6 +462,7 @@ class PedestrianRiskPipeline:
 
         return annotated, risk_assessments, self._frame_index
 
+    # Boucle principale de lecture vidéo en mode autonome/CLI jusqu'à la fin ou arrêt utilisateur.
     def run(
         self,
         source: Optional[str] = None,
@@ -520,6 +543,7 @@ class PedestrianRiskPipeline:
         finally:
             self.cleanup()
 
+    # Libère proprement la caméra, le writer vidéo et les fenêtres OpenCV.
     def cleanup(self) -> None:
         """Release all resources gracefully."""
         self._running = False
@@ -540,6 +564,7 @@ class PedestrianRiskPipeline:
 
         logger.info("Pipeline cleanup complete.")
 
+    # Réinitialise pistes, historique de risque, cache TinyCLIP et compteur entre deux sessions.
     def reset(self) -> None:
         """Reset all tracking and risk history between sessions or source switches."""
         self._frame_index = 0
@@ -553,9 +578,8 @@ class PedestrianRiskPipeline:
             self._risk_engine._risk_history.clear()
             self._risk_engine._previous_risk.clear()
             self._risk_engine._last_alert_time.clear()
-        if self._intent_analyzer:
-            self._intent_analyzer._trajectories.clear()
-            self._intent_analyzer._state_histories.clear()
+        if self._intent_analyzer and hasattr(self._intent_analyzer, '_intent_cache'):
+            self._intent_analyzer._intent_cache.clear()
         if self._detector and hasattr(self._detector, '_model') and self._detector._model is not None:
             model = self._detector._model
             if hasattr(model, 'predictor') and model.predictor is not None:
@@ -563,16 +587,19 @@ class PedestrianRiskPipeline:
                     model.predictor.trackers.clear()
         logger.info("Pipeline state and tracks fully reset.")
 
+    # Indique si la boucle principale du pipeline est en cours d'exécution.
     @property
     def is_running(self) -> bool:
         """Whether the pipeline is currently running."""
         return self._running
 
+    # Indique si tous les modèles critiques ont été initialisés.
     @property
     def models_initialized(self) -> bool:
         """Whether models have been initialized."""
         return self._models_initialized
 
+    # Renvoie l'index total de la dernière frame traitée.
     @property
     def frame_count(self) -> int:
         """Total frames processed."""

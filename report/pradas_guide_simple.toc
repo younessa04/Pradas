@@ -5,30 +5,31 @@
 \contentsline {section}{\numberline {2}Le voyage d'une seule image dans PRADAS}{2}{section.2}%
 \contentsline {section}{\numberline {3}Comment l'IA détecte les piétons (Deep Learning expliqué simplement)}{3}{section.3}%
 \contentsline {subsection}{\numberline {3.1}Étape 0 : Mieux voir la nuit (\texttt {VisionEnhancer})}{3}{subsection.3.1}%
-\contentsline {subsection}{\numberline {3.2}C'est quoi YOLOv11s ?}{3}{subsection.3.2}%
-\contentsline {subsection}{\numberline {3.3}Pourquoi a-t-on mélangé deux bases d'images (CrowdHuman + MOT17) ?}{3}{subsection.3.3}%
-\contentsline {subsection}{\numberline {3.4}Comment on a aidé le modèle à bien apprendre ?}{4}{subsection.3.4}%
-\contentsline {subsection}{\numberline {3.5}Les résultats concrets : v1 vs v2 vs v3 (YOLO26s)}{4}{subsection.3.5}%
-\contentsline {section}{\numberline {4}Comment on suit chaque piéton (Tracking ByteTrack)}{5}{section.4}%
-\contentsline {subsection}{\numberline {4.1}Pourquoi détecter ne suffit pas ?}{5}{subsection.4.1}%
-\contentsline {subsection}{\numberline {4.2}Comment fonctionne ByteTrack (\texttt {src/tracker.py}) ?}{5}{subsection.4.2}%
-\contentsline {section}{\numberline {5}Reconnaître Homme, Femme ou Enfant (Architecture Cascade)}{6}{section.5}%
-\contentsline {subsection}{\numberline {5.1}Pourquoi une architecture en 2 étapes (Cascade) ?}{6}{subsection.5.1}%
-\contentsline {subsection}{\numberline {5.2}Comment TinyCLIP fonctionne simplement ?}{7}{subsection.5.2}%
-\contentsline {section}{\numberline {6}Comment calculer la distance et le danger sans LiDAR ?}{7}{section.6}%
-\contentsline {subsection}{\numberline {6.1}Le principe tout simple de la caméra sténopé}{7}{subsection.6.1}%
-\contentsline {subsection}{\numberline {6.2}Pourquoi la catégorie (Homme / Femme / Enfant) améliore la distance ?}{8}{subsection.6.2}%
-\contentsline {subsection}{\numberline {6.3}Deuxième sécurité : MiDaS + correction gros plan webcam}{8}{subsection.6.3}%
-\contentsline {subsection}{\numberline {6.4}Zone de danger, TTC et Priorité Enfant}{8}{subsection.6.4}%
-\contentsline {section}{\numberline {7}Le Tableau de Bord Automobile (Cockpit Web Temps Réel)}{9}{section.7}%
-\contentsline {subsection}{\numberline {7.1}Comment communiquent l'IA et la page Web ?}{9}{subsection.7.1}%
-\contentsline {section}{\numberline {8}Organisation du Projet \& Aide-Mémoire Soutenance}{10}{section.8}%
-\contentsline {subsection}{\numberline {8.1}Quel dossier fait quoi dans le code ?}{10}{subsection.8.1}%
-\contentsline {subsection}{\numberline {8.2}6 questions fréquentes du jury (et comment répondre simplement)}{11}{subsection.8.2}%
-\contentsline {section}{\numberline {9}Dictionnaire Complet des Termes Techniques \& Maths Expliquées Simplement}{12}{section.9}%
-\contentsline {subsection}{\numberline {9.1}Deep Learning, Réseaux de Neurones \& Entraînement}{12}{subsection.9.1}%
-\contentsline {subsection}{\numberline {9.2}Détection d'Objets (YOLO) \& Métriques d'Évaluation}{13}{subsection.9.2}%
-\contentsline {subsection}{\numberline {9.3}Prétraitement d'Image Nocturne (Vision par Ordinateur)}{15}{subsection.9.3}%
-\contentsline {subsection}{\numberline {9.4}Suivi Multi-Objets (Tracking MOT)}{15}{subsection.9.4}%
-\contentsline {subsection}{\numberline {9.5}Classification Sémantique en Cascade (TinyCLIP)}{16}{subsection.9.5}%
-\contentsline {subsection}{\numberline {9.6}Géométrie Optique, Distance, Sécurité ADAS \& Architecture Web}{16}{subsection.9.6}%
+\contentsline {subsection}{\numberline {3.2}C'est quoi YOLO (et notre évolution v1 $\to $ v2 $\to $ v3) ?}{3}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Comment nous utilisons YOLO26s (v3) : Backbone, Neck, Head et 4 étapes détaillées}{3}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Pourquoi a-t-on mélangé deux bases d'images (CrowdHuman + MOT17) ?}{6}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}Comment on a aidé le modèle à bien apprendre ?}{7}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}Les résultats concrets : v1 vs v2 vs v3 (YOLO26s)}{8}{subsection.3.6}%
+\contentsline {section}{\numberline {4}Comment on suit chaque piéton (Tracking ByteTrack)}{9}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Pourquoi détecter ne suffit pas ?}{9}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Comment fonctionne ByteTrack (\texttt {src/tracker.py}) ?}{9}{subsection.4.2}%
+\contentsline {section}{\numberline {5}Reconnaître Homme, Femme ou Enfant (Architecture Cascade)}{9}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Pourquoi une architecture en 2 étapes (Cascade) ?}{9}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}Comment TinyCLIP fonctionne simplement ?}{10}{subsection.5.2}%
+\contentsline {section}{\numberline {6}Comment calculer la distance et le danger sans LiDAR ?}{11}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Le principe tout simple de la caméra sténopé}{11}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}Pourquoi la catégorie (Homme / Femme / Enfant) améliore la distance ?}{12}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Deuxième sécurité : MiDaS + correction gros plan webcam}{12}{subsection.6.3}%
+\contentsline {subsection}{\numberline {6.4}Zone de danger, TTC et Priorité Enfant}{12}{subsection.6.4}%
+\contentsline {section}{\numberline {7}Le Tableau de Bord Automobile (Cockpit Web Temps Réel)}{13}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Comment communiquent l'IA et la page Web ?}{13}{subsection.7.1}%
+\contentsline {section}{\numberline {8}Organisation du Projet \& Aide-Mémoire Soutenance}{14}{section.8}%
+\contentsline {subsection}{\numberline {8.1}Quel dossier fait quoi dans le code ?}{14}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}7 questions fréquentes du jury (et comment répondre simplement)}{15}{subsection.8.2}%
+\contentsline {section}{\numberline {9}Dictionnaire Complet des Termes Techniques \& Maths Expliquées Simplement}{16}{section.9}%
+\contentsline {subsection}{\numberline {9.1}Deep Learning, Réseaux de Neurones \& Entraînement}{16}{subsection.9.1}%
+\contentsline {subsection}{\numberline {9.2}Détection d'Objets (YOLO) \& Métriques d'Évaluation}{18}{subsection.9.2}%
+\contentsline {subsection}{\numberline {9.3}Prétraitement d'Image Nocturne (Vision par Ordinateur)}{19}{subsection.9.3}%
+\contentsline {subsection}{\numberline {9.4}Suivi Multi-Objets (Tracking MOT)}{19}{subsection.9.4}%
+\contentsline {subsection}{\numberline {9.5}Classification Sémantique en Cascade (TinyCLIP)}{20}{subsection.9.5}%
+\contentsline {subsection}{\numberline {9.6}Géométrie Optique, Distance, Sécurité ADAS \& Architecture Web}{20}{subsection.9.6}%

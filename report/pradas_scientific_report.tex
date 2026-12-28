@@ -424,8 +424,34 @@ Sur notre script d'entraînement Kaggle (\texttt{train\_pradas\_v2}), sept méca
 Pour obtenir un modèle ADAS véritablement robuste, nous avons fusionné deux datasets aux caractéristiques orthogonales :
 \begin{itemize}
     \item \textbf{CrowdHuman :} $15\,000$ images haute résolution représentant des scènes statiques d'une densité extrême (en moyenne $22.6$ personnes par image). Il enseigne au réseau la discrimination fine des piétons sévèrement masqués.
-    \item \textbf{MOT17 (Multiple Object Tracking) :} $14$ séquences vidéo filmées par des caméras embarquées et urbaines ($1920\times 1080$). Il enseigne au réseau la cinématique de conduite, le flou de bougé (\emph{motion blur}) et les variations de perspective routière.
+    \item \textbf{MOT17 (Multiple Object Tracking) :} $14$ séquences vidéo urbaines uniques ($7$ en \emph{Train} annotées + $7$ en \emph{Test}, totalisant $\mathbf{11\,235}$ images, majoritairement en $1920\times 1080$). Il enseigne au réseau la cinématique de conduite, le flou de bougé (\emph{motion blur}), les scènes nocturnes et les variations de perspective routière. Dans PRADAS, seules les $7$ séquences \texttt{FRCNN} d'entraînement ($\mathbf{5\,316}$ images brutes, tableau~\ref{tab:mot17_detail}) sont extraites afin d'éviter la triplication des frames entre \texttt{DPM}/\texttt{FRCNN}/\texttt{SDP}, puis sous-échantillonnées (pas de $2$ en \emph{Train} et $4$ sur les $10\,\%$ finaux en \emph{Val}) pour limiter la redondance temporelle.
 \end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Répartition exacte des 14 séquences vidéo et du nombre d'images du benchmark MOT17.}
+\label{tab:mot17_detail}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{llccc}
+\toprule
+\textbf{Séquence MOT17 (Train)} & \textbf{Scène urbaine} & \textbf{Caméra} & \textbf{Résolution / FPS} & \textbf{Frames} \\
+\midrule
+\texttt{MOT17-02} & Place publique dense (jour) & Fixe & $1920\times1080$ / 30 FPS & $600$ \\
+\texttt{MOT17-04} & Avenue nocturne (vue surélevée) & Fixe & $1920\times1080$ / 30 FPS & $1\,050$ \\
+\texttt{MOT17-05} & Rue piétonne animée & Mobile & $640\times480$ / 14 FPS & $837$ \\
+\texttt{MOT17-09} & Rue commerçante (angle bas) & Fixe & $1920\times1080$ / 30 FPS & $525$ \\
+\texttt{MOT17-10} & Rue urbaine nocturne & Mobile & $1920\times1080$ / 30 FPS & $654$ \\
+\texttt{MOT17-11} & Centre commercial / galerie & Mobile & $1920\times1080$ / 30 FPS & $900$ \\
+\texttt{MOT17-13} & Carrefour urbain (bus en mouvement) & Mobile & $1920\times1080$ / 25 FPS & $750$ \\
+\midrule
+\textbf{Sous-total Train (7 séq.)} & \multicolumn{3}{l}{Séquences annotées (\texttt{gt.txt}) utilisées dans PRADAS} & $\mathbf{5\,316}$ \\
+\textbf{Sous-total Test (7 séq.)} & \multicolumn{3}{l}{\texttt{MOT17-01} (450), \texttt{03} (1\,500), \texttt{06} (1\,194), \texttt{07} (500), \texttt{08} (625), \texttt{12} (900), \texttt{14} (750)} & $\mathbf{5\,919}$ \\
+\midrule
+\textbf{TOTAL MOT17 OFFICIEL} & \multicolumn{3}{l}{\textbf{14 séquences vidéo urbaines uniques} (7 Train + 7 Test)} & $\mathbf{11\,235}$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
 
 \subsection{Résultats Comparatifs : Modèle v1 vs Modèle v2 vs Modèle v3 (YOLO26s)}
 Le tableau~\ref{tab:comparison} synthétise les métriques quantitatives extraites directement des checkpoints de poids \texttt{best.pt} (v1, YOLOv8s), \texttt{best\_v2.pt} (v2, YOLOv11s) et du modèle final \texttt{best\_v3.pt} (v3, YOLO26s NMS-Free, Époque 41 sur 53 époques, $377\,712$ instances, durée totale $11\text{h}\,16\text{m}$ sur double GPU T4).

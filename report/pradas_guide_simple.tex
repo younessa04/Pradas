@@ -94,8 +94,8 @@
     \begin{minipage}{0.48\textwidth}
         \begin{flushright} \large
             \emph{Version du projet :}\\
-            \textbf{PRADAS v2.1 (2026)}\\
-            \small YOLOv11s + ByteTrack + TinyCLIP + MiDaS
+            \textbf{PRADAS v3.0 (2026)}\\
+            \small YOLO26s (v1$\to$v3) + ByteTrack + TinyCLIP + MiDaS
         \end{flushright}
     \end{minipage}
 
@@ -130,7 +130,7 @@ En ville, conduire au milieu de dizaines de piétons est dangereux : une personn
 \begin{tcolorbox}[colback=blue!4, colframe=skyaccent, title=Analogie simple : un conducteur très attentif]
 Imagine le cerveau d'un conducteur :
 \begin{itemize}
-    \item Ses \textbf{yeux} repèrent les personnes sur la route $\longrightarrow$ c'est \textbf{YOLOv11s}.
+    \item Ses \textbf{yeux} repèrent les personnes sur la route $\longrightarrow$ c'est \textbf{YOLO26s} (évolution v1 YOLOv8s $\to$ v2 YOLOv11s $\to$ v3 YOLO26s).
     \item Sa \textbf{mémoire à court terme} suit qui avance et qui recule $\longrightarrow$ c'est \textbf{ByteTrack}.
     \item Son \textbf{attention} remarque si c'est un enfant ou un adulte $\longrightarrow$ c'est \textbf{TinyCLIP}.
     \item Son \textbf{sens des distances} juge à combien de mètres est la personne $\longrightarrow$ c'est \textbf{Sténopé + MiDaS}.
@@ -156,7 +156,7 @@ Imagine le cerveau d'un conducteur :
 ]
     \node[stepbox] (s1) {\textbf{1. Caméra / Vidéo}\\ \footnotesize Image brute (Webcam ou MP4)};
     \node[stepbox, right=of s1] (s2) {\textbf{2. Éclairage Nuit}\\ \footnotesize Éclaircit l'image si elle est sombre};
-    \node[stepbox, right=of s2] (s3) {\textbf{3. Détection (YOLOv11s)}\\ \footnotesize Trace un rectangle sur chaque piéton};
+    \node[stepbox, right=of s2] (s3) {\textbf{3. Détection (YOLO26s)}\\ \footnotesize Trace 1 boîte directe par piéton (NMS-Free)};
 
     \node[stepbox, below=of s3] (s4) {\textbf{4. Suivi (ByteTrack)}\\ \footnotesize Donne un ID stable (\texttt{\#1, \#2...})};
     \node[stepbox, left=of s4] (s5) {\textbf{5. Catégorie (TinyCLIP)}\\ \footnotesize Homme / Femme / Enfant};
@@ -182,24 +182,132 @@ Imagine le cerveau d'un conducteur :
 \subsection{Étape 0 : Mieux voir la nuit (\texttt{VisionEnhancer})}
 Avant même d'appeler l'IA, le module \texttt{src/vision\_enhancer.py} regarde si l'image est sombre (par exemple une rue la nuit). Si la luminosité moyenne est trop basse, il augmente automatiquement la clarté et le contraste (\textbf{Gamma + CLAHE}) pour faire ressortir les silhouettes. S'il fait jour, il ne touche à rien pour gagner du temps.
 
-\subsection{C'est quoi YOLOv11s ?}
-\textbf{YOLO} veut dire \emph{« You Only Look Once »} (« On ne regarde qu'une seule fois »). Contrairement aux anciens algorithmes très lents qui scannaient chaque coin de l'image morceau par morceau, YOLOv11s regarde \textbf{toute l'image en un seul passage} et renvoie instantanément la liste des rectangles autour de chaque piéton avec un score de confiance (ex. \texttt{0.89} = sûr à 89\,\%).
+\subsection{C'est quoi YOLO (et notre évolution v1 $\to$ v2 $\to$ v3) ?}
+\textbf{YOLO} veut dire \emph{« You Only Look Once »} (« On ne regarde qu'une seule fois »). Contrairement aux anciens algorithmes très lents qui scannaient chaque coin de l'image morceau par morceau, YOLO regarde \textbf{toute l'image en un seul passage} et renvoie instantanément la liste des rectangles autour de chaque piéton avec un score de confiance (ex. \texttt{0.90} = sûr à 90\,\%).
 
-Il fonctionne en 3 blocs très logiques :
+Toute la famille YOLO moderne (nos versions \textbf{v1 YOLOv8s}, \textbf{v2 YOLOv11s} et \textbf{v3 YOLO26s}) repose sur 3 grands étages logiques :
 \begin{itemize}
-    \item \textbf{Le Backbone (les yeux) :} repère les lignes, les contours, les formes de têtes, d'épaules et de jambes.
+    \item \textbf{Le Backbone (les yeux) :} repère les lignes, les contours, les formes de têtes, d'épaules et de jambes grâce à des blocs de convolution (\texttt{C3k2} + \texttt{SPPF}).
     \item \textbf{Le Neck (le zoom multi-taille) :} combine une vue détaillée (pour voir les \textbf{petits piétons au loin}) et une vue large (pour voir les \textbf{grands piétons tout près}).
     \item \textbf{La Head (la décision) :} trace les coordonnées exactes de chaque rectangle et confirme « oui, c'est un piéton ».
 \end{itemize}
 
+\subsection{Comment nous utilisons YOLO26s (v3) : Backbone, Neck, Head et 4 étapes détaillées}
+Pour dépasser les limites des générations précédentes, nous avons fait évoluer PRADAS vers \textbf{YOLO26s} (\texttt{models/best\_v3.pt}, $\approx 9{,}95$ millions de paramètres). Pour comprendre vraiment ce qui se passe à l'intérieur du réseau, regardons d'abord \textbf{ce que font en détail les 3 blocs internes (Backbone, Neck, Head)}, puis suivons \textbf{en 4 étapes concrètes} le trajet d'une vraie image de rue jusqu'à la boîte du piéton.
+
+\subsubsection*{Ce qui se passe dans les 3 blocs internes de YOLO26s}
+
+\begin{tcolorbox}[colback=blue!4, colframe=skyaccent, title=1. Le Backbone (Couches 0 à 10) : extraire les indices visuels]
+Le \textbf{Backbone} transforme les pixels bruts en cartes d'indices visuels de plus en plus intelligents :
+\begin{itemize}
+    \item \textbf{Réduction progressive de la taille (pyramide) :} l'image \texttt{1280$\times$1280} passe par des convolutions (\texttt{Conv 3$\times$3 + BatchNorm + SiLU}) qui divisent sa taille étape par étape : \texttt{640$\times$640} $\to$ \texttt{320$\times$320} $\to$ \textbf{\texttt{160$\times$160 (P3)}} $\to$ \textbf{\texttt{80$\times$80 (P4)}} $\to$ \textbf{\texttt{40$\times$40 (P5)}}.
+    \item \textbf{Les blocs \texttt{C3k2} :} au lieu d'appliquer un seul gros filtre lourd, chaque bloc \texttt{C3k2} sépare le flux en deux chemins (un raccourci direct + une série de petites convolutions) puis les recolle. Les premières couches repèrent des \textbf{traits simples} (bords, couleurs), les couches du milieu repèrent des \textbf{parties du corps} (jambes, épaules, têtes), et les couches profondes reconnaissent une \textbf{silhouette humaine entière}.
+    \item \textbf{Le bloc \texttt{SPPF} (\emph{Spatial Pyramid Pooling Fast}) :} applique plusieurs zooms successifs (\texttt{MaxPool 5$\times$5}) pour voir à la fois un détail local et le contexte autour du piéton (trottoir, voiture qui le cache à moitié).
+    \item \textbf{Le bloc d'attention \texttt{C2PSA} :} agit comme un « projecteur intelligent » en fin de Backbone. Il augmente le poids des zones où se trouvent des silhouettes humaines et met en sourdine le décor inutile (ciel, immeubles, route vide).
+\end{itemize}
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=teal!5, colframe=tealmain, title=2. Le Neck — FPN + PANet (Couches 11 à 22) : marier les détails et le contexte]
+À la sortie du Backbone, on a un dilemme :
+\begin{itemize}
+    \item La grille fine \textbf{P3 (\texttt{160$\times$160})} a beaucoup de pixels précis (idéale pour \textbf{localiser un petit piéton à 40 m}), mais elle a peu de recul global.
+    \item La grille large \textbf{P5 (\texttt{40$\times$40})} comprend très bien \textbf{ce qu'est un piéton}, mais ses cases sont trop grosses pour bien voir un petit piéton lointain.
+\end{itemize}
+Le \textbf{Neck} résout ce problème grâce à un \textbf{aller-retour complet} entre les 3 échelles :
+\begin{enumerate}
+    \item \textbf{Descente sémantique (FPN — de P5 vers P3) :} on agrandit (\texttt{Upsample $\times$2}) la carte intelligente \texttt{P5} et on la colle avec \texttt{P4}, puis on agrandit encore vers \texttt{P3}. Résultat : même la grille fine \texttt{P3} sait désormais reconnaître un piéton !
+    \item \textbf{Remontée géométrique (PANet — de P3 vers P5) :} on redescend ensuite les contours nets de \texttt{P3} vers \texttt{P4} puis \texttt{P5} (renforcée par un second bloc d'attention \texttt{PSABlock}). Résultat : la grille large \texttt{P5} gagne à son tour une localisation très fine.
+\end{enumerate}
+À la sortie du Neck, PRADAS dispose de \textbf{3 grilles ultra-riches} totalisant $160^2 + 80^2 + 40^2 = \mathbf{33\,600}$ \textbf{cellules de détection} (en \texttt{1280$\times$1280}).
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=amberwarm!8, colframe=amberwarm, title=3. La Head Découplée NMS-Free (Couche 23) : décider et tracer la boîte]
+La \textbf{Head} reçoit les 3 grilles du Neck (\texttt{P3, P4, P5}). Pour \textbf{chaque cellule} $(c_x, c_y)$, elle sépare le travail en \textbf{deux branches indépendantes} (architecture \emph{découplée}, afin que la classification et le cadrage ne se gênent jamais) :
+\begin{itemize}
+    \item \textbf{Branche Classe (\texttt{one2one\_cv3} avec convolutions légères \texttt{DWConv}) :} calcule la probabilité $p = \sigma(z) \in [0, 1]$ que cette cellule soit sur un piéton (ex. \texttt{0,90} = 90\,\%).
+    \item \textbf{Branche Boîte (\texttt{one2one\_cv2}, SANS DFL) :} prédit directement \textbf{4 distances exactes} $[l, t, r, b]$ en pixels depuis le centre de la cellule vers les 4 bords du piéton (gauche, haut, droite, bas). Contrairement à YOLOv8s et YOLOv11s qui passaient par une distribution probabiliste lourde (\emph{DFL}), YOLO26s régresse ces 4 valeurs directement $\Rightarrow$ calcul plus simple et gain massif de \textbf{+6,02 pts en \texttt{mAP@0.5:0.95}} !
+    \item \textbf{Apprentissage \emph{One-to-One} (NMS-Free) :} pendant l'entraînement, une \textbf{seule cellule} est désignée responsable pour chaque vrai piéton. En utilisation réelle, la Head ne produit donc plus 4 boîtes superposées sur la même personne : elle sort \textbf{une seule boîte propre par piéton} (\textbf{0 ms de post-traitement NMS}).
+\end{itemize}
+\end{tcolorbox}
+
+\subsubsection*{Le trajet complet en 4 étapes détaillées (illustré sur une vraie image MOT17)}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/yolo26s_pipeline_stepbystep.png}
+\caption{Fonctionnement détaillé de YOLO26s dans PRADAS : de l'image brute (\texttt{1280px}) jusqu'aux boîtes finales sans NMS, illustré sur une vraie image de \texttt{MOT17-13}.}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{Étape 1 — Préparation de l'image d'entrée (\emph{Letterbox} \texttt{1280$\times$1280$\times$3}) :}\\
+    Une image caméra est rectangulaire (ex. \texttt{1920$\times$1080} en MOT17 ou \texttt{850$\times$478} sur Ouislane). Pour entrer dans YOLO26s sans écraser les piétons, on la redimensionne en gardant exactement ses proportions et on complète le haut et le bas avec deux bandes grises (\emph{letterbox}) pour former un carré \texttt{1280$\times$1280}. Chaque pixel Rouge/Vert/Bleu (de \texttt{0} à \texttt{255}) est divisé par \texttt{255} pour obtenir un nombre entre \texttt{0} et \texttt{1}.
+
+    \item \textbf{Étape 2 — Extraction Backbone + Fusion Neck (3 grilles + Attention \texttt{C2PSA}) :}\\
+    L'image traverse le \textbf{Backbone} (\texttt{C3k2 + SPPF + C2PSA}) puis le \textbf{Neck} (\texttt{FPN + PANet}), qui produisent 3 grilles spécialisées selon la taille du piéton :
+    \begin{itemize}
+        \item \textbf{Grille fine P3 (\texttt{160$\times$160}, stride 8) :} chaque case couvre $8\times8$ pixels $\to$ idéale pour les \textbf{petits piétons lointains} (30--50 m).
+        \item \textbf{Grille moyenne P4 (\texttt{80$\times$80}, stride 16) :} chaque case couvre $16\times16$ pixels $\to$ idéale pour les \textbf{piétons à distance moyenne} (10--25 m).
+        \item \textbf{Grille large P5 (\texttt{40$\times$40}, stride 32) :} chaque case couvre $32\times32$ pixels $\to$ idéale pour les \textbf{grands piétons proches} (1--10 m).
+    \end{itemize}
+    Comme on le voit dans le panneau 2 de la figure, l'attention \textbf{\texttt{C2PSA}} s'allume précisément sur les silhouettes humaines (piéton en veste rouge, passants sur le trottoir) et laisse le reste de la rue dans l'ombre.
+
+    \item \textbf{Étape 3 — Prédiction par la Head : Score de classe \& Régression directe \texttt{(l, t, r, b)} :}\\
+    Prenons le vrai piéton en veste rouge à droite de l'image (panneau 3). La cellule active $(c_x, c_y)$ située au centre de son torse envoie simultanément :
+    \begin{itemize}
+        \item \textbf{Branche Classe :} \texttt{Score = 90\,\%} (très supérieur au seuil de confiance \texttt{conf = 0,40} $\Rightarrow$ détection retenue).
+        \item \textbf{Branche Boîte (Sans DFL) :} 4 distances mesurées depuis le point $(c_x, c_y) = (1840, 677)$ : gauche $l = 36\text{ px}$, haut $t = 72\text{ px}$, droite $r = 36\text{ px}$ et bas $b = 84\text{ px}$.
+        \item \textbf{Matching 1-à-1 (\emph{One-to-One}) :} les cellules voisines sur le même piéton donnent volontairement un score proche de \texttt{0\,\%}, évitant tout doublon.
+    \end{itemize}
+
+    \item \textbf{Étape 4 — Décodage géométrique immédiat \& Boîte finale unique (NMS-Free) :}\\
+    Il suffit enfin de 4 opérations arithmétiques simples pour obtenir les coordonnées exactes $[x_1, y_1, x_2, y_2]$ du rectangle autour du piéton (panneau 4) :
+    \[
+        x_1 = c_x - l = 1804, \quad y_1 = c_y - t = 605, \quad x_2 = c_x + r = 1876, \quad y_2 = c_y + b = 761
+    \]
+    Ces coordonnées sont ramenées à la taille originale de la caméra et transmises directement au suivi \textbf{ByteTrack}, puis à \textbf{TinyCLIP} et au calcul de distance \textbf{Sténopé + MiDaS} — le tout \textbf{sans aucune étape de filtrage NMS}.
+\end{enumerate}
+
+\begin{tcolorbox}[colback=teal!5, colframe=tealmain, title=En pratique : comment PRADAS utilise YOLO26s dans le cockpit temps réel]
+\begin{itemize}
+    \item \textbf{Pourquoi cette progression v1 $\to$ v2 $\to$ v3 ?} Nous sommes partis de \textbf{v1 (YOLOv8s, 86,80\,\%)} sur CrowdHuman seul, puis \textbf{v2 (YOLOv11s, 90,09\,\%)} avec entraînement conjoint CrowdHuman + MOT17, jusqu'à \textbf{v3 (YOLO26s, 91,95\,\% mAP@0.5 et 63,85\,\% mAP@0.5:0.95)} entraîné sur \textbf{377\,712 instances} (53 époques, optimiseur \textbf{MuSGD} sur double GPU T4).
+    \item \textbf{Exécution optimisée sur PC (CPU) :} Dans le tableau de bord PRADAS, \texttt{models/best\_v3.pt} est sélectionné par défaut et exécuté en \textbf{une seule passe unifiée} avec ByteTrack (sans double appel YOLO), ce qui double la fluidité sur CPU tout en gardant la précision de la v3.
+    \item \textbf{Effet domino sur tout le système :} Comme les boîtes de YOLO26s sont beaucoup mieux collées aux pieds et à la tête du piéton (\texttt{+6,02 pts} en \texttt{mAP@0.5:0.95}), la hauteur en pixels $h_{px}$ est plus stable — ce qui rend automatiquement la mesure de distance Sténopé et le calcul du TTC plus fiables !
+\end{itemize}
+\end{tcolorbox}
+
 \subsection{Pourquoi a-t-on mélangé deux bases d'images (CrowdHuman + MOT17) ?}
 Dans notre première version (\textbf{v1}, \texttt{best.pt} avec YOLOv8s), le modèle n'avait appris que sur \textbf{CrowdHuman}. Il était bon sur les photos fixes, mais moins habitué aux vraies vidéos filmées depuis un véhicule en mouvement.
 
-Pour créer notre modèle principal (\textbf{v2}, \texttt{best\_v2.pt} avec YOLOv11s), nous avons fait un \textbf{entraînement conjoint} sur deux jeux de données complémentaires :
+Pour créer nos modèles conjoints (\textbf{v2 YOLOv11s} \texttt{best\_v2.pt} puis \textbf{v3 YOLO26s} \texttt{best\_v3.pt}), nous avons fusionné deux jeux de données complémentaires (totalisant \textbf{377\,712 silhouettes de piétons} annotées avec filtrage de visibilité $\ge 20\,\%$ et recadrage strict des boîtes débordantes) :
 \begin{itemize}
     \item \textbf{CrowdHuman ($\approx 15\,000$ images) :} des foules très denses où les gens se cachent les uns derrière les autres. Cela apprend à l'IA à reconnaître un piéton même si on ne voit que son buste ou sa tête.
-    \item \textbf{MOT17 (séquences vidéo urbaines) :} de vraies rues filmées en mouvement, avec le flou de bougé et la perspective réelle de la route.
+    \item \textbf{MOT17 (séquences vidéo urbaines) :} le benchmark officiel \textbf{MOT17} regroupe \textbf{14 séquences vidéo urbaines uniques} (\textbf{7 séquences d'entraînement} avec annotations \texttt{gt.txt} + \textbf{7 séquences de test}), pour un grand total de \textbf{11\,235 images}. Pour notre entraînement PRADAS, nous utilisons les \textbf{7 séquences d'entraînement} (version \texttt{FRCNN} unique pour éviter de dupliquer 3 fois les mêmes images avec \texttt{DPM}/\texttt{SDP}), soit \textbf{5\,316 images brutes} détaillées ci-dessous :
 \end{itemize}
+
+\begin{table}[H]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tabular}{llccc}
+\toprule
+\textbf{Séquence MOT17 (Train)} & \textbf{Type de scène urbaine} & \textbf{Caméra} & \textbf{Résolution / FPS} & \textbf{Nb d'images} \\
+\midrule
+\texttt{MOT17-02} & Place publique dense (jour) & Fixe & $1920\times1080$ / 30 FPS & \textbf{600} \\
+\texttt{MOT17-04} & Grande avenue (nuit, vue en hauteur) & Fixe & $1920\times1080$ / 30 FPS & \textbf{1\,050} \\
+\texttt{MOT17-05} & Rue piétonne animée & Mobile & $640\times480$ / 14 FPS & \textbf{837} \\
+\texttt{MOT17-09} & Rue commerçante (angle bas) & Fixe & $1920\times1080$ / 30 FPS & \textbf{525} \\
+\texttt{MOT17-10} & Rue urbaine nocturne & Mobile & $1920\times1080$ / 30 FPS & \textbf{654} \\
+\texttt{MOT17-11} & Galerie / centre commercial & Mobile & $1920\times1080$ / 30 FPS & \textbf{900} \\
+\texttt{MOT17-13} & Carrefour routier (caméra embarquée bus) & Mobile & $1920\times1080$ / 25 FPS & \textbf{750} \\
+\midrule
+\textbf{Sous-total Train (7 séquences)} & \multicolumn{3}{l}{Utilisé pour l'entraînement PRADAS (échantillonné 1/2 en Train, 1/4 sur les 10\,\% Val)} & \textbf{5\,316} \\
+\textbf{Sous-total Test (7 séquences)} & \multicolumn{3}{l}{\texttt{MOT17-01} (450), \texttt{03} (1\,500), \texttt{06} (1\,194), \texttt{07} (500), \texttt{08} (625), \texttt{12} (900), \texttt{14} (750)} & \textbf{5\,919} \\
+\midrule
+\textbf{TOTAL MOT17 OFFICIEL} & \multicolumn{3}{l}{\textbf{14 séquences vidéo urbaines uniques} (7 Train + 7 Test)} & \textbf{11\,235} \\
+\bottomrule
+\end{tabular}
+}
+\caption{Détail exact des 14 séquences vidéo et du nombre d'images du dataset MOT17.}
+\end{table}
 
 \subsection{Comment on a aidé le modèle à bien apprendre ?}
 \begin{itemize}
@@ -210,14 +318,14 @@ Pour créer notre modèle principal (\textbf{v2}, \texttt{best\_v2.pt} avec YOLO
         \item \textbf{Copy-Paste (30\,\%) :} copie un piéton et le colle partiellement sur un autre pour simuler les foules denses.
         \item \textbf{Arrêt de Mosaic à la fin (\texttt{close\_mosaic = 20}) :} sur les 20 derniers tours (époques), on désactive Mosaic pour que l'IA finisse son apprentissage sur de vraies images de rues naturelles.
     \end{itemize}
-    \item \textbf{Réglage progressif de l'apprentissage :} au début on avance doucement (\textbf{Warmup} sur 5 époques) pour ne pas casser le modèle, puis l'optimiseur \textbf{AdamW} ajuste les poids de plus en plus finement jusqu'à la fin.
+    \item \textbf{Réglage progressif de l'apprentissage :} au début on avance doucement (\textbf{Warmup} sur 5 époques) pour ne pas casser le modèle, puis l'optimiseur (\textbf{AdamW} en v2, puis \textbf{MuSGD} hybride SGD + Muon en v3 YOLO26s) ajuste les poids de plus en plus finement jusqu'à l'optimum (Époque 41).
 \end{itemize}
 
 \begin{tcolorbox}[colback=amberwarm!8, colframe=amberwarm, title=À retenir pour le cours : Paramètres vs Hyperparamètres]
 \textbf{Analogie de la cuisine :}
 \begin{itemize}
-    \item Les \textbf{Hyperparamètres}, ce sont les réglages que \textbf{TOI} tu choisis \emph{avant} de cuisiner (température du four, durée de cuisson). Dans PRADAS : \texttt{epochs=50}, \texttt{batch=8}, \texttt{lr0=0.001}, \texttt{imgsz=1280}.
-    \item Les \textbf{Paramètres}, c'est ce que \textbf{l'IA apprend toute seule} pendant l'entraînement (les $\sim 9{,}4$ millions de poids enregistrés dans \texttt{best\_v2.pt}).
+    \item Les \textbf{Hyperparamètres}, ce sont les réglages que \textbf{TOI} tu choisis \emph{avant} de cuisiner (température du four, durée de cuisson). Dans PRADAS v3 (YOLO26s) : \texttt{epochs=60}, \texttt{batch=16} (2$\times$T4), \texttt{lr0=0.01}, \texttt{imgsz=1280}, \texttt{close\_mosaic=15}.
+    \item Les \textbf{Paramètres}, c'est ce que \textbf{l'IA apprend toute seule} pendant l'entraînement (les \textbf{$\sim 9{,}95$ millions de poids} enregistrés dans \texttt{best\_v3.pt}, contre $\sim 9{,}4$ millions dans \texttt{best\_v2.pt}).
 \end{itemize}
 \end{tcolorbox}
 
@@ -426,7 +534,7 @@ Pour rendre le projet vivant et facile à démontrer, nous avons développé une
 \texttt{src/visualization.py} & Dessine les boîtes, étiquettes, distances et alertes sur la vidéo. \\
 \texttt{src/pipeline.py} & Chef d'orchestre qui appelle les modules dans le bon ordre. \\
 \texttt{api/} \& \texttt{run\_server.py} & Serveur FastAPI, WebSocket et tableau de bord HTML (\texttt{dashboard.html}). \\
-\texttt{models/} & Modèles entraînés (\texttt{best.pt} v1 et \texttt{best\_v2.pt} v2). \\
+\texttt{models/} & Modèles entraînés (\texttt{best.pt} v1, \texttt{best\_v2.pt} v2 et \textbf{\texttt{best\_v3.pt} v3 YOLO26s}). \\
 \texttt{tests/} & \textbf{132 tests unitaires} (\texttt{pytest}) qui vérifient automatiquement tout le code. \\
 \bottomrule
 \end{tabular}
@@ -434,12 +542,15 @@ Pour rendre le projet vivant et facile à démontrer, nous avons développé une
 \caption{Plan complet des dossiers et fichiers du projet PRADAS.}
 \end{table}
 
-\subsection{6 questions fréquentes du jury (et comment répondre simplement)}
+\subsection{7 questions fréquentes du jury (et comment répondre simplement)}
 
 \begin{tcolorbox}[colback=teal!4, colframe=tealmain, title=Fiches Réponses Rapides pour la Soutenance]
 \begin{enumerate}
     \item \textbf{Pourquoi avoir combiné CrowdHuman et MOT17 ?}\\
-    CrowdHuman apprend au modèle à voir les piétons dans les foules très denses (occlusions), tandis que MOT17 lui apprend les vraies vidéos urbaines en mouvement. Les deux ensemble font passer le mAP@0.5 de 86,8\,\% à \textbf{90,09\,\%}.
+    CrowdHuman apprend au modèle à voir les piétons dans les foules très denses (occlusions), tandis que MOT17 lui apprend les vraies vidéos urbaines en mouvement. Les deux ensemble font progresser le mAP@0.5 de 86,80\,\% (v1) à 90,09\,\% (v2 YOLOv11s) puis \textbf{91,95\,\%} (v3 YOLO26s).
+
+    \item \textbf{Pourquoi êtes-vous passés à YOLO26s et comment fonctionne-t-il concrètement ?}\\
+    YOLO26s analyse l'image en 3 grilles (160$\times$160, 80$\times$80, 40$\times$40) guidées par l'attention \texttt{C2PSA}, supprime le module DFL pour prédire directement les 4 distances $(l, t, r, b)$ de la boîte, et utilise un apprentissage \emph{One-to-One} qui supprime le post-traitement NMS. Résultat : \textbf{+1,86 pt} en mAP@0.5 et surtout \textbf{+6,02 pts} en mAP@0.5:0.95 (63,85\,\%), donc des boîtes plus précises pour la distance Sténopé.
 
     \item \textbf{Comment mesurez-vous la distance sans LiDAR ?}\\
     On utilise la géométrie de la caméra (plus un piéton est grand en pixels, plus il est proche) combinée à MiDaS (profondeur globale), avec une taille adaptée selon qu'il s'agit d'un Homme (1,72 m), d'une Femme (1,59 m) ou d'un Enfant (1,30 m).
@@ -447,14 +558,14 @@ Pour rendre le projet vivant et facile à démontrer, nous avons développé une
     \item \textbf{Et si un piéton est plus petit que la moyenne (ex. un enfant de 1,40 m) ?}\\
     D'abord, notre cascade TinyCLIP reconnaît les enfants pour utiliser 1,30 m au lieu de 1,70 m. Ensuite, le TTC (temps avant choc) reste exact car il dépend de la vitesse à laquelle la boîte grandit, pas de la taille absolue. Enfin, en production automobile, on combine la caméra avec une projection au sol ou un radar 77 GHz.
 
-    \item \textbf{Pourquoi une Cascade (YOLOv11 + TinyCLIP) plutôt qu'un seul modèle 3 classes ?}\\
-    Par sécurité (\emph{Safety-First}) : YOLOv11s garde 100\,\% de sa performance pour ne rater aucun piéton, même loin ou de nuit, et TinyCLIP ne vient qu'enrichir les piétons proches et nets.
+    \item \textbf{Pourquoi une Cascade (YOLO26s + TinyCLIP) plutôt qu'un seul modèle 3 classes ?}\\
+    Par sécurité (\emph{Safety-First}) : YOLO26s garde 100\,\% de sa performance (91,95\,\% mAP@0.5) pour ne rater aucun piéton, même loin ou de nuit, et TinyCLIP ne vient qu'enrichir les piétons proches et nets.
 
     \item \textbf{Comment la vitesse sur le tableau de bord est-elle calculée ?}\\
     Comme un PC n'a pas de capteur voiture (bus CAN), la vitesse démarre à \texttt{0 km/h}, monte progressivement selon le mouvement visuel jusqu'à \texttt{60 km/h} (vitesse urbaine), puis freine automatiquement jusqu'à \texttt{0 km/h} en cas d'alerte critique.
 
     \item \textbf{Comment avez-vous vérifié que tout fonctionne sans régression ?}\\
-    Nous avons écrit \textbf{132 tests automatisés} avec \texttt{pytest} (tous réussis) et testé le système en direct sur vidéos de jour, vidéos de nuit et webcam temps réel.
+    Nous avons écrit \textbf{132 tests automatisés} avec \texttt{pytest} (tous réussis) et testé le système en direct sur vidéos de jour (MOT17, Ouislane), vidéos de nuit et webcam temps réel.
 \end{enumerate}
 \end{tcolorbox}
 
@@ -489,8 +600,8 @@ Ce chapitre rassemble \textbf{tous les mots techniques} (Deep Learning, YOLO, By
 
     \item \textbf{Paramètres vs Hyperparamètres (Analogie du four) :}\\
     \begin{itemize}
-        \item \textbf{Hyperparamètres = vos réglages avant la cuisson} (température du four, durée). Vous les choisissez avant de lancer l'entraînement : \texttt{epochs=50}, \texttt{batch=8}, \texttt{lr0=0.001}, \texttt{imgsz=1280}, \texttt{patience=20}.
-        \item \textbf{Paramètres = ce que l'IA apprend toute seule} grâce aux données : les \textbf{9,4 millions de poids $W$ et biais $b$} enregistrés dans le fichier \texttt{best\_v2.pt}.
+        \item \textbf{Hyperparamètres = vos réglages avant la cuisson} (température du four, durée). Vous les choisissez avant de lancer l'entraînement : \texttt{epochs=60}, \texttt{batch=16}, \texttt{lr0=0.01}, \texttt{imgsz=1280}, \texttt{close\_mosaic=15}, \texttt{patience=20}.
+        \item \textbf{Paramètres = ce que l'IA apprend toute seule} grâce aux données : les \textbf{9,95 millions de poids $W$ et biais $b$} enregistrés dans \texttt{best\_v3.pt} (YOLO26s) et les \textbf{9,4 millions} dans \texttt{best\_v2.pt} (YOLOv11s).
     \end{itemize}
 
     \item \textbf{Fonction de Perte (Loss : BCE, CIoU, DFL, L1) :}\\
@@ -535,15 +646,15 @@ Ce chapitre rassemble \textbf{tous les mots techniques} (Deep Learning, YOLO, By
     \item \textbf{Bounding Box (Boîte englobante) :}\\
     C'est le rectangle dessiné autour d'un piéton. En pixel, on le note $[x_1, y_1, x_2, y_2]$ (coin haut-gauche et bas-droite). Au format YOLO pour l'entraînement, on le normalise entre $0$ et $1$ par rapport à la taille de l'image : $[x_{\text{centre}}, y_{\text{centre}}, \text{largeur}, \text{hauteur}]$.
 
-    \item \textbf{Backbone (C3k2 + SPPF), Neck (FPN + PANet) \& Head Découplée Anchor-Free :}\\
+    \item \textbf{Backbone (C3k2 + SPPF + C2PSA), Neck (FPN + PANet) \& Head Découplée Anchor-Free :}\\
     \begin{itemize}
-        \item \textbf{Backbone :} extrait les caractéristiques visuelles à plusieurs profondeurs ; \textbf{SPPF} observe simultanément des zones $5\times5$, $9\times9$ et $13\times13$ pour capturer contexte et détails.
-        \item \textbf{Neck (FPN + PANet) :} mélange les cartes détaillées (pour voir les petits piétons à 35 m) et les cartes profondes (pour reconnaître les grands piétons proches).
-        \item \textbf{Head Découplée Anchor-Free :} prédit séparément la classe (\emph{piéton}) et la position exacte des 4 bords, sans dépendre de boîtes prédéfinies rigides (\emph{anchors}).
+        \item \textbf{Backbone :} extrait les caractéristiques visuelles à plusieurs profondeurs ; \textbf{SPPF} observe simultanément des zones $5\times5$, $9\times9$ et $13\times13$, tandis que le bloc d'attention \textbf{C2PSA} focalise le réseau sur les silhouettes humaines au milieu du décor urbain.
+        \item \textbf{Neck (FPN + PANet) :} mélange les cartes détaillées (grille \texttt{P3 160$\times$160} pour voir les petits piétons à 35 m) et les cartes profondes (grilles \texttt{P4 80$\times$80} et \texttt{P5 40$\times$40} pour les grands piétons proches).
+        \item \textbf{Head Découplée Anchor-Free (Sans DFL en YOLO26s) :} prédit séparément la classe (\emph{piéton}) et les 4 distances directes $(l, t, r, b)$ depuis le centre de la cellule $(c_x, c_y)$, sans boîtes prédéfinies rigides (\emph{anchors}) ni distribution DFL.
     \end{itemize}
 
-    \item \textbf{NMS (\emph{Non-Maximum Suppression}) vs NMS-Free (YOLO26s) :}\\
-    Un détecteur classique propose parfois 3 ou 4 rectangles qui se chevauchent autour du même piéton. Le filtre \textbf{NMS} ne garde que le rectangle avec le plus haut score de confiance. \textbf{YOLO26s} est \textbf{NMS-Free} : il apprend directement à ne sortir qu'une seule boîte propre par piéton, ce qui réduit la latence.
+    \item \textbf{NMS (\emph{Non-Maximum Suppression}) vs NMS-Free / One-to-One (YOLO26s) :}\\
+    Un détecteur classique propose parfois 3 ou 4 rectangles qui se chevauchent autour du même piéton. Le filtre \textbf{NMS} ne garde que le rectangle avec le plus haut score de confiance. \textbf{YOLO26s} est \textbf{NMS-Free} : grâce au \emph{matching One-to-One} (1 seule cellule affectée par piéton à l'entraînement), il sort directement une seule boîte $[c_x-l, c_y-t, c_x+r, c_y+b]$ propre par piéton (\textbf{0 ms de tri NMS}).
 
     \item \textbf{Score de confiance (\texttt{conf}), TP, FP et FN :}\\
     \begin{itemize}
