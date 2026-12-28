@@ -15,6 +15,7 @@ Pourquoi ce découplage est essentiel :
 """
 
 import asyncio
+import json
 import os
 import threading
 import time
@@ -24,11 +25,15 @@ from typing import Dict, List, Optional, Any
 import cv2
 import numpy as np
 
-from config.settings import Settings, get_settings
+from config.settings import DangerZoneConfig, Settings, get_settings
+from src.intent_analyzer import clamp_polygon_normalized, compute_danger_zone_metrics
 from src.pipeline import PedestrianRiskPipeline
 from utils.logging_config import get_logger
 
 logger = get_logger("pipeline_service")
+
+DEFAULT_DANGER_ZONE = [[round(float(x), 4), round(float(y), 4)] for x, y in DangerZoneConfig().polygon_normalized]
+DANGER_ZONES_FILE = Path(__file__).resolve().parent.parent / "config" / "danger_zones.json"
 
 
 class PipelineService:
@@ -62,12 +67,120 @@ class PipelineService:
         # Dernière trame JPEG encodée et dernier paquet télémétrique produit
         self._latest_jpeg: Optional[bytes] = None
         self._latest_telemetry: Dict[str, Any] = {}
+        self._danger_zones_by_source: Dict[str, List[List[float]]] = self._load_saved_danger_zones()
         # Références injectées au démarrage par FastAPI pour la diffusion WebSocket inter-threads
         self._ws_manager = None
         self._asyncio_loop: Optional[asyncio.AbstractEventLoop] = None
 
         # Image d'attente (HUD standby) générée une seule fois au démarrage
         self._standby_jpeg = self._create_standby_frame()
+
+    @staticmethod
+    def _normalize_source_key(source: str) -> str:
+        """Normalise l'identifiant de source vidéo (slashs unifiés) comme clé de stockage."""
+        return (source or "0").replace("\\", "/").strip()
+
+    @staticmethod
+    def _load_saved_danger_zones() -> Dict[str, List[List[float]]]:
+        """Charge depuis config/danger_zones.json les zones de danger enregistrées par vidéo."""
+        if not DANGER_ZONES_FILE.exists():
+            return {}
+        try:
+            raw = json.loads(DANGER_ZONES_FILE.read_text(encoding="utf-8"))
+            zones: Dict[str, List[List[float]]] = {}
+            if isinstance(raw, dict):
+                for k, v in raw.items():
+                    if isinstance(v, list) and len(v) >= 3:
+                        cleaned = clamp_polygon_normalized(v)
+                        zones[str(k)] = [[round(x, 4), round(y, 4)] for x, y in cleaned]
+            return zones
+        except Exception as e:
+            logger.warning(f"Failed to load saved danger zones: {e}")
+            return {}
+
+    def _persist_danger_zones(self) -> None:
+        """Sauvegarde sur disque la carte des zones de danger par vidéo."""
+        try:
+            DANGER_ZONES_FILE.parent.mkdir(parents=True, exist_ok=True)
+            DANGER_ZONES_FILE.write_text(
+                json.dumps(self._danger_zones_by_source, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+        except Exception as e:
+            logger.warning(f"Failed to save danger zones: {e}")
+
+    def get_danger_zones(self) -> Dict[str, Any]:
+        """Retourne le polygone par défaut et la carte des polygones sauvegardés par vidéo."""
+        with self._lock:
+            return {
+                "default": [list(pt) for pt in DEFAULT_DANGER_ZONE],
+                "default_range_m": compute_danger_zone_metrics(DEFAULT_DANGER_ZONE),
+                "zones": {k: [list(pt) for pt in v] for k, v in self._danger_zones_by_source.items()},
+            }
+
+    def get_danger_zone_for_source(self, source: str) -> List[List[float]]:
+        """Retourne le polygone sauvegardé pour une source donnée, ou le polygone par défaut."""
+        key = self._normalize_source_key(source)
+        with self._lock:
+            saved = self._danger_zones_by_source.get(key)
+            return [list(pt) for pt in saved] if saved else [list(pt) for pt in DEFAULT_DANGER_ZONE]
+
+    def update_danger_zone(
+        self,
+        polygon_normalized: Optional[List[List[float]]] = None,
+        show_danger_zone: Optional[bool] = None,
+        source: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Met à jour en direct (et sauvegarde par source vidéo) la géométrie et/ou la visibilité
+        du couloir de danger sans redémarrer le pipeline.
+        """
+        target_source = self._normalize_source_key(source or self._current_source)
+        cleaned_list: Optional[List[List[float]]] = None
+        cleaned_tuples: Optional[List[tuple]] = None
+
+        if polygon_normalized is not None:
+            cleaned_tuples = clamp_polygon_normalized(polygon_normalized)
+            cleaned_list = [[round(x, 4), round(y, 4)] for x, y in cleaned_tuples]
+
+        with self._lock:
+            if cleaned_list is not None:
+                self._danger_zones_by_source[target_source] = cleaned_list
+                self._persist_danger_zones()
+
+            is_active_source = (source is None) or (target_source == self._normalize_source_key(self._current_source))
+            if self._pipeline is not None and is_active_source:
+                if cleaned_tuples is not None:
+                    self._pipeline.set_danger_zone_polygon(cleaned_tuples)
+                if show_danger_zone is not None and getattr(self._pipeline, "_visualizer", None) is not None:
+                    self._pipeline._visualizer.show_danger_zone = bool(show_danger_zone)
+
+            active_poly = self._danger_zones_by_source.get(target_source, DEFAULT_DANGER_ZONE)
+
+        return {
+            "success": True,
+            "source": target_source,
+            "polygon_normalized": [list(pt) for pt in active_poly],
+            "danger_zone_range_m": compute_danger_zone_metrics(active_poly),
+            "show_danger_zone": show_danger_zone,
+        }
+
+    def reset_danger_zone(self, source: str) -> Dict[str, Any]:
+        """Réinitialise la zone de danger d'une source vidéo aux valeurs par défaut."""
+        key = self._normalize_source_key(source or self._current_source)
+        with self._lock:
+            self._danger_zones_by_source.pop(key, None)
+            self._persist_danger_zones()
+            if self._pipeline is not None and self._normalize_source_key(self._current_source) == key:
+                default_tuples = [(float(x), float(y)) for x, y in DEFAULT_DANGER_ZONE]
+                self._pipeline.set_danger_zone_polygon(default_tuples)
+
+        return {
+            "success": True,
+            "source": key,
+            "polygon_normalized": [list(pt) for pt in DEFAULT_DANGER_ZONE],
+            "danger_zone_range_m": compute_danger_zone_metrics(DEFAULT_DANGER_ZONE),
+        }
 
     def set_ws_manager(self, ws_manager) -> None:
         """Enregistre le WebSocketManager utilisé pour diffuser les alertes JSON aux navigateurs."""
@@ -176,7 +289,8 @@ class PipelineService:
         night_mode: str = "auto",
         loop_video: bool = True,
         enable_attributes: bool = True,
-        show_danger_zone: bool = True
+        show_danger_zone: bool = True,
+        danger_zone_polygon: Optional[List[List[float]]] = None,
     ) -> bool:
         """
         Lance le pipeline d'inférence dans un thread daemon en arrière-plan.
@@ -193,10 +307,27 @@ class PipelineService:
             self._current_source = source
             self._current_model = model
 
+            if danger_zone_polygon is not None and len(danger_zone_polygon) >= 3:
+                cleaned = clamp_polygon_normalized(danger_zone_polygon)
+                key = self._normalize_source_key(source)
+                self._danger_zones_by_source[key] = [[round(x, 4), round(y, 4)] for x, y in cleaned]
+                self._persist_danger_zones()
+                active_polygon = cleaned
+            else:
+                saved = self._danger_zones_by_source.get(self._normalize_source_key(source))
+                active_polygon = (
+                    [(float(x), float(y)) for x, y in saved]
+                    if saved
+                    else [(float(x), float(y)) for x, y in DEFAULT_DANGER_ZONE]
+                )
+
             # Thread daemon : s'arrête automatiquement si le processus principal est tué
             self._thread = threading.Thread(
                 target=self._run_loop,
-                args=(source, model, confidence, imgsz, frame_skip, night_mode, loop_video, enable_attributes, show_danger_zone),
+                args=(
+                    source, model, confidence, imgsz, frame_skip,
+                    night_mode, loop_video, enable_attributes, show_danger_zone, active_polygon
+                ),
                 daemon=True,
                 name="PRADAS-PipelineThread"
             )
@@ -252,7 +383,8 @@ class PipelineService:
         night_mode: str,
         loop_video: bool,
         enable_attributes: bool = True,
-        show_danger_zone: bool = True
+        show_danger_zone: bool = True,
+        danger_zone_polygon: Optional[List[tuple]] = None,
     ) -> None:
         """
         Boucle principale d'exécution du pipeline ADAS dans le thread dédié.
@@ -276,6 +408,8 @@ class PipelineService:
                 settings.video.frame_skip = max(1, frame_skip)
                 settings.night_enhancement.mode = night_mode
                 settings.attributes.enabled = enable_attributes
+                if danger_zone_polygon is not None and len(danger_zone_polygon) >= 3:
+                    settings.danger_zone.polygon_normalized = list(danger_zone_polygon)
 
                 pipeline = PedestrianRiskPipeline(settings=settings)
                 pipeline.initialize_models()
@@ -292,6 +426,8 @@ class PipelineService:
                 pipeline.settings.video.frame_skip = max(1, frame_skip)
                 pipeline.settings.night_enhancement.mode = night_mode
                 pipeline.settings.attributes.enabled = enable_attributes
+                if danger_zone_polygon is not None and len(danger_zone_polygon) >= 3:
+                    pipeline.set_danger_zone_polygon(danger_zone_polygon)
                 if pipeline._visualizer is not None:
                     pipeline._visualizer.show_danger_zone = show_danger_zone
                 # Chargement paresseux (lazy) de TinyCLIP s'il était désactivé au premier lancement
@@ -491,39 +627,46 @@ class PipelineService:
     def _create_standby_frame(self) -> bytes:
         """
         Génère avec OpenCV une image statique 1280x720 au format JPEG servant d'écran
-        d'attente (HUD Standby) sur le flux vidéo tant qu'aucune source n'est démarrée.
+        d'attente sobre et lisible pour inviter l'utilisateur à choisir une entrée.
         """
         img = np.zeros((720, 1280, 3), dtype=np.uint8)
-        img[:] = (15, 20, 28)  # Fond bleu carbone foncé
+        img[:] = (22, 16, 11)  # Fond bleu nuit profond (#0B1016 en BGR)
 
-        # Tracé d'une grille technique d'arrière-plan
+        # Grille discrète d'arrière-plan
         for y in range(0, 720, 60):
-            cv2.line(img, (0, y), (1280, y), (25, 32, 45), 1)
+            cv2.line(img, (0, y), (1280, y), (34, 24, 17), 1)
         for x in range(0, 1280, 80):
-            cv2.line(img, (x, 0), (x, 720), (25, 32, 45), 1)
+            cv2.line(img, (x, 0), (x, 720), (34, 24, 17), 1)
 
-        # Viseur central cyan rappelant un affichage tête haute (HUD) automobile
-        cv2.rectangle(img, (340, 200), (940, 520), (0, 240, 255), 2)
-        cv2.line(img, (320, 360), (360, 360), (0, 240, 255), 3)
-        cv2.line(img, (920, 360), (960, 360), (0, 240, 255), 3)
-        cv2.line(img, (640, 180), (640, 220), (0, 240, 255), 3)
-        cv2.line(img, (640, 500), (640, 540), (0, 240, 255), 3)
+        # Carte centrale sobre avec bordure cyan (BGR: bleu=255, vert=210, rouge=0)
+        card_x1, card_y1, card_x2, card_y2 = 280, 185, 1000, 535
+        cv2.rectangle(img, (card_x1, card_y1), (card_x2, card_y2), (38, 25, 16), -1)
+        cv2.rectangle(img, (card_x1, card_y1), (card_x2, card_y2), (245, 200, 20), 2)
 
-        # Incrustation des messages d'état pour guider l'utilisateur
-        cv2.putText(
-            img, "PRADAS — ADAS VISION SYSTEM",
-            (400, 300), cv2.FONT_HERSHEY_DUPLEX, 1.0, (255, 255, 255), 2
-        )
-        cv2.putText(
-            img, "SYSTEM STANDBY — EN ATTENTE D'ACTIVATION",
-            (380, 370), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 240, 255), 2
-        )
-        cv2.putText(
-            img, "Selectionnez une source et cliquez sur 'DEMARRER LE SYSTEME'",
-            (360, 430), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (160, 180, 200), 1
-        )
+        def draw_centered(text: str, cy: int, font, scale: float, color, thickness: int) -> None:
+            (tw, th), _ = cv2.getTextSize(text, font, scale, thickness)
+            cv2.putText(img, text, ((1280 - tw) // 2, cy + th // 2), font, scale, color, thickness, cv2.LINE_AA)
 
-        _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        draw_centered("PRADAS", 245, cv2.FONT_HERSHEY_DUPLEX, 1.15, (255, 255, 255), 2)
+        draw_centered("Choisissez une entree ci-dessous pour commencer", 308, cv2.FONT_HERSHEY_SIMPLEX, 0.72, (245, 210, 40), 2)
+
+        # Deux badges organises : Webcam ou Video MP4
+        pill_y1, pill_y2 = 365, 425
+        pills = [
+            (345, 615, "Webcam (Temps reel)"),
+            (665, 935, "Video MP4 / MOT17"),
+        ]
+        for px1, px2, label in pills:
+            cv2.rectangle(img, (px1, pill_y1), (px2, pill_y2), (55, 38, 25), -1)
+            cv2.rectangle(img, (px1, pill_y1), (px2, pill_y2), (210, 165, 40), 1)
+            (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.60, 2)
+            tx = px1 + (px2 - px1 - tw) // 2
+            ty = pill_y1 + (pill_y2 - pill_y1 + th) // 2
+            cv2.putText(img, label, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (245, 245, 245), 2, cv2.LINE_AA)
+
+        draw_centered("Selectionnez Source puis cliquez sur  'Demarrer ADAS'", 485, cv2.FONT_HERSHEY_SIMPLEX, 0.58, (195, 180, 165), 1)
+
+        _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
         return buf.tobytes()
 
 

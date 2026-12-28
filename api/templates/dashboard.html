@@ -6,7 +6,7 @@
     <title>PRADAS — Tableau de Bord ADAS Automobile</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <style>
         :root {
             --bg-dark: #070a12;
@@ -27,7 +27,7 @@
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            font-family: 'Rajdhani', sans-serif;
+            font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
             user-select: none;
         }
 
@@ -38,6 +38,8 @@
             display: flex;
             flex-direction: column;
             overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
             background-image: 
                 radial-gradient(circle at 50% 0%, rgba(0, 240, 255, 0.08) 0%, transparent 60%),
                 linear-gradient(to bottom, #090e1a 0%, #05070c 100%);
@@ -72,10 +74,10 @@
         }
 
         .brand-title {
-            font-family: 'Orbitron', sans-serif;
-            font-size: 22px;
-            font-weight: 900;
-            letter-spacing: 2px;
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+            font-size: 21px;
+            font-weight: 800;
+            letter-spacing: 1px;
             color: #fff;
         }
 
@@ -123,10 +125,10 @@
             width: 100%;
             padding: 10px;
             text-align: center;
-            font-family: 'Orbitron', sans-serif;
-            font-size: 18px;
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+            font-size: 16px;
             font-weight: 700;
-            letter-spacing: 2px;
+            letter-spacing: 0.8px;
             text-transform: uppercase;
             display: flex;
             align-items: center;
@@ -208,10 +210,10 @@
             justify-content: space-between;
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             padding-bottom: 8px;
-            font-family: 'Orbitron', sans-serif;
-            font-size: 14px;
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+            font-size: 13px;
             font-weight: 700;
-            letter-spacing: 1px;
+            letter-spacing: 0.6px;
             color: var(--cyan);
             text-transform: uppercase;
         }
@@ -275,9 +277,10 @@
         }
 
         .ttc-val {
-            font-family: 'Orbitron', sans-serif;
+            font-family: 'JetBrains Mono', 'Inter', monospace;
+            font-variant-numeric: tabular-nums;
             font-size: 32px;
-            font-weight: 900;
+            font-weight: 700;
             color: var(--green);
             transition: color 0.3s;
         }
@@ -298,6 +301,73 @@
             border-radius: 8px;
             width: 100%;
             height: 200px;
+        }
+
+        /* Danger Zone Per-Video Control Card */
+        .dz-editor-card {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: auto;
+        }
+
+        .dz-btn-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-mini {
+            flex: 1;
+            background: rgba(0, 240, 255, 0.12);
+            color: var(--cyan);
+            border: 1px solid rgba(0, 240, 255, 0.35);
+            padding: 6px 8px;
+            border-radius: 6px;
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-mini:hover {
+            background: rgba(0, 240, 255, 0.25);
+        }
+
+        .btn-mini.active {
+            background: var(--amber);
+            color: #000;
+            border-color: var(--amber);
+            box-shadow: 0 0 12px var(--amber-glow);
+        }
+
+        .btn-mini.secondary {
+            flex: 0 0 auto;
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-muted);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn-mini.secondary:hover {
+            color: #fff;
+            border-color: rgba(255, 255, 255, 0.35);
+        }
+
+        #dzOverlayCanvas {
+            position: absolute;
+            display: none;
+            z-index: 20;
+            touch-action: none;
+        }
+
+        #dzOverlayCanvas.active {
+            display: block;
+            pointer-events: auto;
+            cursor: crosshair;
         }
 
         /* Pedestrians List Table */
@@ -427,10 +497,10 @@
         }
 
         .btn-action {
-            font-family: 'Orbitron', sans-serif;
-            font-size: 14px;
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+            font-size: 13.5px;
             font-weight: 700;
-            letter-spacing: 1.5px;
+            letter-spacing: 0.6px;
             text-transform: uppercase;
             padding: 10px 24px;
             border-radius: 6px;
@@ -539,6 +609,32 @@
                 </div>
                 <canvas id="radarCanvas" width="280" height="200"></canvas>
             </div>
+
+            <div class="dz-editor-card">
+                <div class="panel-header" style="padding-bottom: 4px; font-size: 12px;">
+                    <span>Zone de Danger (Vidéo)</span>
+                    <span id="dzRangeBadge" style="font-size: 12px; color: var(--amber); font-weight: 700;">~8.1 m</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px;">
+                    <span id="dzRangeDetail" style="color: var(--cyan);">Couloir : ~1.9 m → 8.1 m (6.2 m)</span>
+                    <span id="dzSavedBadge" style="color: var(--text-muted);">Défaut</span>
+                </div>
+                <select id="dzPresetSelect" style="width: 100%; font-size: 13px; padding: 5px 8px;">
+                    <option value="default">Standard (Centre)</option>
+                    <option value="dashcam">Dashcam / Route (Ouislane)</option>
+                    <option value="wide">Caméra Large (MOT17)</option>
+                    <option value="left">Voie Gauche</option>
+                    <option value="right">Voie Droite</option>
+                    <option value="custom">Personnalisé</option>
+                </select>
+                <div class="dz-btn-row">
+                    <button type="button" class="btn-mini" id="editDzBtn">✏️ Ajuster sur vidéo</button>
+                    <button type="button" class="btn-mini secondary" id="resetDzBtn" title="Réinitialiser pour cette vidéo">↺ Défaut</button>
+                </div>
+                <div id="dzHint" style="font-size: 11px; color: var(--text-muted); line-height: 1.25;">
+                    Adaptée automatiquement à la vidéo choisie.
+                </div>
+            </div>
         </aside>
 
         <!-- Center: Live Vision Feed -->
@@ -549,6 +645,7 @@
                 <div class="hud-pill"><span>LATENCE:</span> <strong id="hudLatency">-- ms</strong></div>
             </div>
             <img id="videoFeed" src="/video_feed" alt="Flux Vidéo PRADAS">
+            <canvas id="dzOverlayCanvas"></canvas>
         </section>
 
         <!-- Right Panel: Pedestrians Telemetry & Threat Assessment -->
@@ -720,8 +817,390 @@
                 }
             } catch (err) {
                 console.warn("Could not load sources dynamically:", err);
+            } finally {
+                await loadDangerZones();
             }
         }
+
+        // ─── Interactive Per-Video Danger Zone Editor ─────────────────────────
+        const DZ_PRESETS = {
+            default: [[0.20, 0.50], [0.80, 0.50], [0.95, 1.00], [0.05, 1.00]],
+            dashcam: [[0.34, 0.56], [0.66, 0.56], [0.92, 1.00], [0.08, 1.00]],
+            wide: [[0.12, 0.38], [0.88, 0.38], [0.98, 1.00], [0.02, 1.00]],
+            left: [[0.05, 0.45], [0.55, 0.45], [0.70, 1.00], [0.02, 1.00]],
+            right: [[0.45, 0.45], [0.95, 0.45], [0.98, 1.00], [0.30, 1.00]],
+        };
+        const CORNER_LABELS = ['HG', 'HD', 'BD', 'BG'];
+
+        let savedZonesMap = {};
+        let currentDzPolygon = DZ_PRESETS.default.map(p => [...p]);
+        let isEditingDz = false;
+        let draggingCornerIdx = -1;
+        let draggingWhole = false;
+        let dragStartPt = null;
+        let dragStartPoly = null;
+        let dzSyncTimer = null;
+
+        const dzCanvas = document.getElementById('dzOverlayCanvas');
+        const dzCtx = dzCanvas.getContext('2d');
+        const videoFeedEl = document.getElementById('videoFeed');
+        const sourceSelectEl = document.getElementById('sourceSelect');
+        const dzPresetEl = document.getElementById('dzPresetSelect');
+        const dzBadgeEl = document.getElementById('dzSavedBadge');
+        const dzRangeBadgeEl = document.getElementById('dzRangeBadge');
+        const dzRangeDetailEl = document.getElementById('dzRangeDetail');
+        const dzHintEl = document.getElementById('dzHint');
+        const editDzBtn = document.getElementById('editDzBtn');
+        let lastRadarPedestrians = [];
+
+        function estimateGroundDistanceM(yNorm) {
+            const y = Math.max(0.0, Math.min(1.0, Number(yNorm)));
+            const horizonY = 0.35;
+            const dy = y - horizonY;
+            let dist;
+            if (dy >= 0.03) {
+                dist = (1.35 * 0.9) / dy;
+            } else {
+                const base = (1.35 * 0.9) / 0.03;
+                dist = base + (0.03 - dy) * 25.0;
+            }
+            return Math.round(Math.max(0.5, Math.min(50.0, dist)) * 10) / 10;
+        }
+
+        function computeDzRangeMetrics(poly) {
+            if (!poly || poly.length < 3) return { near_m: 0, far_m: 0, length_m: 0 };
+            const ys = poly.map(pt => Math.max(0.0, Math.min(1.0, Number(pt[1])))).sort((a, b) => a - b);
+            const yTop = (ys[0] + ys[1]) / 2.0;
+            const yBottom = (ys[ys.length - 2] + ys[ys.length - 1]) / 2.0;
+            const far_m = estimateGroundDistanceM(yTop);
+            const near_m = estimateGroundDistanceM(yBottom);
+            return {
+                near_m,
+                far_m,
+                length_m: Math.round(Math.max(0, far_m - near_m) * 10) / 10,
+            };
+        }
+
+        function updateDzDistanceDisplay() {
+            const m = computeDzRangeMetrics(currentDzPolygon);
+            dzRangeBadgeEl.textContent = `~${m.far_m.toFixed(1)} m`;
+            dzRangeDetailEl.textContent = `Couloir : ~${m.near_m.toFixed(1)} m → ${m.far_m.toFixed(1)} m (${m.length_m.toFixed(1)} m)`;
+            drawRadar(lastRadarPedestrians);
+            return m;
+        }
+
+        function normalizeSourceKey(src) {
+            return (src || '0').replace(/\\/g, '/').trim();
+        }
+
+        function polygonsMatch(a, b) {
+            if (!a || !b || a.length !== b.length) return false;
+            return a.every((pt, i) => Math.abs(pt[0] - b[i][0]) < 0.015 && Math.abs(pt[1] - b[i][1]) < 0.015);
+        }
+
+        function detectPresetKey(poly) {
+            for (const [key, preset] of Object.entries(DZ_PRESETS)) {
+                if (polygonsMatch(poly, preset)) return key;
+            }
+            return 'custom';
+        }
+
+        function applyPolygonForCurrentSource() {
+            const key = normalizeSourceKey(sourceSelectEl.value);
+            const saved = savedZonesMap[key];
+            if (saved && saved.length >= 3) {
+                currentDzPolygon = saved.map(p => [p[0], p[1]]);
+                dzBadgeEl.textContent = 'Enregistrée';
+                dzBadgeEl.style.color = 'var(--cyan)';
+            } else {
+                currentDzPolygon = DZ_PRESETS.default.map(p => [...p]);
+                dzBadgeEl.textContent = 'Défaut';
+                dzBadgeEl.style.color = 'var(--text-muted)';
+            }
+            dzPresetEl.value = detectPresetKey(currentDzPolygon);
+            updateDzDistanceDisplay();
+            syncOverlaySize();
+            drawDzOverlay();
+        }
+
+        async function loadDangerZones() {
+            try {
+                const res = await fetch('/api/danger_zones');
+                if (res.ok) {
+                    const data = await res.json();
+                    savedZonesMap = data.zones || {};
+                }
+            } catch (e) {
+                console.warn('Could not load saved danger zones:', e);
+            }
+            applyPolygonForCurrentSource();
+        }
+
+        function syncOverlaySize() {
+            if (!videoFeedEl) return;
+            const w = videoFeedEl.clientWidth;
+            const h = videoFeedEl.clientHeight;
+            if (w > 0 && h > 0) {
+                dzCanvas.style.left = videoFeedEl.offsetLeft + 'px';
+                dzCanvas.style.top = videoFeedEl.offsetTop + 'px';
+                dzCanvas.style.width = w + 'px';
+                dzCanvas.style.height = h + 'px';
+                if (dzCanvas.width !== w) dzCanvas.width = w;
+                if (dzCanvas.height !== h) dzCanvas.height = h;
+            }
+        }
+
+        function drawDzOverlay() {
+            if (!isEditingDz) return;
+            syncOverlaySize();
+            const w = dzCanvas.width;
+            const h = dzCanvas.height;
+            if (!w || !h) return;
+
+            dzCtx.clearRect(0, 0, w, h);
+            const pts = currentDzPolygon.map(([nx, ny]) => [nx * w, ny * h]);
+
+            // Semi-transparent fill
+            dzCtx.fillStyle = 'rgba(0, 240, 255, 0.18)';
+            dzCtx.beginPath();
+            pts.forEach(([px, py], i) => (i === 0 ? dzCtx.moveTo(px, py) : dzCtx.lineTo(px, py)));
+            dzCtx.closePath();
+            dzCtx.fill();
+
+            // Dashed bright outline
+            dzCtx.strokeStyle = '#00f0ff';
+            dzCtx.lineWidth = 2.5;
+            dzCtx.setLineDash([8, 5]);
+            dzCtx.stroke();
+            dzCtx.setLineDash([]);
+
+            // Draggable corner handles
+            pts.forEach(([px, py], idx) => {
+                const isActive = idx === draggingCornerIdx;
+                dzCtx.beginPath();
+                dzCtx.arc(px, py, isActive ? 11 : 9, 0, Math.PI * 2);
+                dzCtx.fillStyle = isActive ? '#f59e0b' : '#0a1220';
+                dzCtx.fill();
+                dzCtx.lineWidth = 2.5;
+                dzCtx.strokeStyle = isActive ? '#fff' : '#00f0ff';
+                dzCtx.stroke();
+
+                dzCtx.fillStyle = '#fff';
+                dzCtx.font = 'bold 10px Inter, sans-serif';
+                dzCtx.textAlign = 'center';
+                dzCtx.textBaseline = 'middle';
+                dzCtx.fillText(CORNER_LABELS[idx] || String(idx + 1), px, py);
+            });
+
+            // Live distance badges on top & bottom edges while editing
+            const metrics = computeDzRangeMetrics(currentDzPolygon);
+            const sortedByY = [...pts].sort((a, b) => a[1] - b[1]);
+            const topMidX = (sortedByY[0][0] + sortedByY[1][0]) / 2;
+            const topMidY = Math.max(18, (sortedByY[0][1] + sortedByY[1][1]) / 2 - 18);
+            const botMidX = (sortedByY[sortedByY.length - 2][0] + sortedByY[sortedByY.length - 1][0]) / 2;
+            const botMidY = Math.min(h - 14, (sortedByY[sortedByY.length - 2][1] + sortedByY[sortedByY.length - 1][1]) / 2 - 16);
+
+            const drawTag = (text, tx, ty, bg, border) => {
+                dzCtx.font = 'bold 12px Inter, sans-serif';
+                const tw = dzCtx.measureText(text).width + 16;
+                const rx = Math.max(6, Math.min(w - tw - 6, tx - tw / 2));
+                const ry = Math.max(6, Math.min(h - 28, ty - 12));
+                dzCtx.fillStyle = bg;
+                dzCtx.fillRect(rx, ry, tw, 24);
+                dzCtx.strokeStyle = border;
+                dzCtx.lineWidth = 1.5;
+                dzCtx.strokeRect(rx, ry, tw, 24);
+                dzCtx.fillStyle = '#fff';
+                dzCtx.textAlign = 'center';
+                dzCtx.textBaseline = 'middle';
+                dzCtx.fillText(text, rx + tw / 2, ry + 12);
+            };
+
+            drawTag(`PORTÉE MAX : ~${metrics.far_m.toFixed(1)} m`, topMidX, topMidY, 'rgba(10, 18, 32, 0.88)', '#00f0ff');
+            drawTag(`DÉBUT : ~${metrics.near_m.toFixed(1)} m`, botMidX, botMidY, 'rgba(10, 18, 32, 0.82)', '#f59e0b');
+        }
+
+        function pointInPolyNorm(x, y, poly) {
+            let inside = false;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                const xi = poly[i][0], yi = poly[i][1];
+                const xj = poly[j][0], yj = poly[j][1];
+                const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        async function pushDangerZoneToBackend(polyOverride = null, showOverride = null) {
+            const srcKey = normalizeSourceKey(sourceSelectEl.value);
+            const payload = { source: srcKey };
+            if (polyOverride !== null) {
+                payload.polygon_normalized = polyOverride;
+                savedZonesMap[srcKey] = polyOverride.map(p => [p[0], p[1]]);
+                dzBadgeEl.textContent = 'Enregistrée';
+                dzBadgeEl.style.color = 'var(--cyan)';
+            }
+            if (showOverride !== null) {
+                payload.show_danger_zone = showOverride;
+            }
+            try {
+                await fetch('/api/pipeline/danger_zone', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+            } catch (e) {
+                console.warn('Live danger zone sync failed:', e);
+            }
+        }
+
+        function scheduleDangerZoneSync() {
+            if (dzSyncTimer) clearTimeout(dzSyncTimer);
+            dzSyncTimer = setTimeout(() => {
+                pushDangerZoneToBackend(currentDzPolygon);
+            }, 60);
+        }
+
+        function getNormCoords(evt) {
+            const rect = dzCanvas.getBoundingClientRect();
+            const nx = Math.max(0.0, Math.min(1.0, (evt.clientX - rect.left) / (rect.width || 1)));
+            const ny = Math.max(0.0, Math.min(1.0, (evt.clientY - rect.top) / (rect.height || 1)));
+            return [nx, ny, evt.clientX - rect.left, evt.clientY - rect.top, rect.width, rect.height];
+        }
+
+        dzCanvas.addEventListener('pointerdown', (e) => {
+            if (!isEditingDz) return;
+            const [nx, ny, cx, cy, rw, rh] = getNormCoords(e);
+            draggingCornerIdx = -1;
+            draggingWhole = false;
+
+            for (let i = 0; i < currentDzPolygon.length; i++) {
+                const px = currentDzPolygon[i][0] * rw;
+                const py = currentDzPolygon[i][1] * rh;
+                if (Math.hypot(cx - px, cy - py) <= 18) {
+                    draggingCornerIdx = i;
+                    break;
+                }
+            }
+            if (draggingCornerIdx === -1 && pointInPolyNorm(nx, ny, currentDzPolygon)) {
+                draggingWhole = true;
+                dragStartPt = [nx, ny];
+                dragStartPoly = currentDzPolygon.map(p => [...p]);
+            }
+            if (draggingCornerIdx !== -1 || draggingWhole) {
+                dzCanvas.setPointerCapture(e.pointerId);
+                drawDzOverlay();
+            }
+        });
+
+        dzCanvas.addEventListener('pointermove', (e) => {
+            if (!isEditingDz) return;
+            const [nx, ny] = getNormCoords(e);
+            if (draggingCornerIdx !== -1) {
+                currentDzPolygon[draggingCornerIdx] = [Number(nx.toFixed(4)), Number(ny.toFixed(4))];
+                dzPresetEl.value = 'custom';
+                updateDzDistanceDisplay();
+                drawDzOverlay();
+                scheduleDangerZoneSync();
+            } else if (draggingWhole && dragStartPt && dragStartPoly) {
+                let dx = nx - dragStartPt[0];
+                let dy = ny - dragStartPt[1];
+                const minX = Math.min(...dragStartPoly.map(p => p[0]));
+                const maxX = Math.max(...dragStartPoly.map(p => p[0]));
+                const minY = Math.min(...dragStartPoly.map(p => p[1]));
+                const maxY = Math.max(...dragStartPoly.map(p => p[1]));
+                dx = Math.max(-minX, Math.min(1.0 - maxX, dx));
+                dy = Math.max(-minY, Math.min(1.0 - maxY, dy));
+                currentDzPolygon = dragStartPoly.map(([x, y]) => [Number((x + dx).toFixed(4)), Number((y + dy).toFixed(4))]);
+                dzPresetEl.value = 'custom';
+                updateDzDistanceDisplay();
+                drawDzOverlay();
+                scheduleDangerZoneSync();
+            }
+        });
+
+        function finishDzDrag(e) {
+            if (draggingCornerIdx !== -1 || draggingWhole) {
+                draggingCornerIdx = -1;
+                draggingWhole = false;
+                if (dzSyncTimer) clearTimeout(dzSyncTimer);
+                drawDzOverlay();
+                pushDangerZoneToBackend(currentDzPolygon);
+            }
+        }
+        dzCanvas.addEventListener('pointerup', finishDzDrag);
+        dzCanvas.addEventListener('pointercancel', finishDzDrag);
+
+        editDzBtn.addEventListener('click', () => {
+            isEditingDz = !isEditingDz;
+            editDzBtn.classList.toggle('active', isEditingDz);
+            editDzBtn.textContent = isEditingDz ? '✅ Terminer édition' : '✏️ Ajuster sur vidéo';
+            dzCanvas.classList.toggle('active', isEditingDz);
+            dzHintEl.textContent = isEditingDz
+                ? 'Glissez les 4 sommets (HG/HD/BD/BG) ou déplacez toute la zone.'
+                : 'Adaptée automatiquement à la vidéo choisie.';
+            if (isEditingDz) {
+                syncOverlaySize();
+                drawDzOverlay();
+            }
+        });
+
+        dzPresetEl.addEventListener('change', () => {
+            const val = dzPresetEl.value;
+            if (DZ_PRESETS[val]) {
+                currentDzPolygon = DZ_PRESETS[val].map(p => [...p]);
+                updateDzDistanceDisplay();
+                drawDzOverlay();
+                pushDangerZoneToBackend(currentDzPolygon);
+            }
+        });
+
+        document.getElementById('resetDzBtn').addEventListener('click', async () => {
+            const srcKey = normalizeSourceKey(sourceSelectEl.value);
+            try {
+                const res = await fetch('/api/pipeline/danger_zone/reset', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ source: srcKey })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    delete savedZonesMap[srcKey];
+                    currentDzPolygon = (data.polygon_normalized || DZ_PRESETS.default).map(p => [...p]);
+                } else {
+                    delete savedZonesMap[srcKey];
+                    currentDzPolygon = DZ_PRESETS.default.map(p => [...p]);
+                }
+            } catch (e) {
+                currentDzPolygon = DZ_PRESETS.default.map(p => [...p]);
+            }
+            dzPresetEl.value = 'default';
+            dzBadgeEl.textContent = 'Défaut';
+            dzBadgeEl.style.color = 'var(--text-muted)';
+            updateDzDistanceDisplay();
+            drawDzOverlay();
+        });
+
+        sourceSelectEl.addEventListener('change', () => {
+            applyPolygonForCurrentSource();
+        });
+
+        document.getElementById('dangerZoneCheck').addEventListener('change', (e) => {
+            pushDangerZoneToBackend(null, e.target.checked);
+        });
+
+        window.addEventListener('resize', () => {
+            if (isEditingDz) drawDzOverlay();
+        });
+        videoFeedEl.addEventListener('load', () => {
+            if (isEditingDz) drawDzOverlay();
+        });
+        if (window.ResizeObserver) {
+            new ResizeObserver(() => {
+                if (isEditingDz) drawDzOverlay();
+            }).observe(videoFeedEl);
+        }
+
         loadOptions();
 
         // Start / Stop Pipeline
@@ -759,7 +1238,8 @@
                         night_mode: "auto",
                         loop_video: loopVideo,
                         enable_attributes: enableAttributes,
-                        show_danger_zone: showDangerZone
+                        show_danger_zone: showDangerZone,
+                        danger_zone_polygon: currentDzPolygon
                     })
                 });
                 const data = await res.json();
@@ -814,6 +1294,7 @@
         const ctx = radarCanvas.getContext('2d');
 
         function drawRadar(pedestrians = []) {
+            lastRadarPedestrians = pedestrians;
             const w = radarCanvas.width;
             const h = radarCanvas.height;
             const cx = w / 2;
@@ -821,7 +1302,7 @@
 
             ctx.clearRect(0, 0, w, h);
 
-            // Radar distance arcs (10m, 20m, 30m, 40m)
+            // Radar distance arcs (10m, 20m, 30m, 40m -> 4px/m)
             ctx.strokeStyle = 'rgba(0, 240, 255, 0.2)';
             ctx.lineWidth = 1;
             [40, 80, 120, 160].forEach((r, idx) => {
@@ -829,25 +1310,38 @@
                 ctx.arc(cx, cy, r, Math.PI, 0, false);
                 ctx.stroke();
                 ctx.fillStyle = 'rgba(0, 240, 255, 0.4)';
-                ctx.font = '10px Rajdhani';
+                ctx.font = '10px Inter, sans-serif';
                 ctx.fillText((idx + 1) * 10 + 'm', cx + 4, cy - r + 10);
             });
 
-            // Danger corridor (cone in front of vehicle)
-            ctx.fillStyle = 'rgba(239, 68, 68, 0.08)';
+            // Danger corridor (scaled to current danger zone meter range: 4px per meter)
+            const dzMetrics = computeDzRangeMetrics(currentDzPolygon);
+            const farR = Math.max(14, Math.min(172, dzMetrics.far_m * 4.0));
+            const nearR = Math.max(0, Math.min(farR - 8, dzMetrics.near_m * 4.0));
+            const halfWFar = Math.min(62, 18 + farR * 0.22);
+            const halfWNear = Math.min(34, 14 + nearR * 0.20);
+
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+            ctx.lineWidth = 1.2;
             ctx.beginPath();
-            ctx.moveTo(cx - 20, cy);
-            ctx.lineTo(cx - 50, cy - 170);
-            ctx.lineTo(cx + 50, cy - 170);
-            ctx.lineTo(cx + 20, cy);
+            ctx.moveTo(cx - halfWNear, cy - nearR);
+            ctx.lineTo(cx - halfWFar, cy - farR);
+            ctx.lineTo(cx + halfWFar, cy - farR);
+            ctx.lineTo(cx + halfWNear, cy - nearR);
             ctx.closePath();
             ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.85)';
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.fillText(`~${dzMetrics.far_m.toFixed(1)}m`, cx + halfWFar + 4, cy - farR + 4);
 
             // Ego Vehicle symbol
             ctx.fillStyle = '#00f0ff';
             ctx.fillRect(cx - 10, cy - 8, 20, 14);
             ctx.fillStyle = '#fff';
-            ctx.font = 'bold 8px Orbitron';
+            ctx.font = 'bold 8px Inter, sans-serif';
             ctx.fillText('CAR', cx - 9, cy + 2);
 
             // Plot Pedestrians
@@ -874,7 +1368,7 @@
                 ctx.shadowBlur = 8;
 
                 ctx.fillStyle = '#fff';
-                ctx.font = '10px Rajdhani';
+                ctx.font = '10px Inter, sans-serif';
                 ctx.fillText('#' + p.track_id, px + 7, py + 3);
                 ctx.shadowBlur = 0;
             });

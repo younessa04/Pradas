@@ -19,11 +19,11 @@ import asyncio
 import os
 import time
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from api.schemas import StatusResponse, HealthResponse, RiskEventSchema
@@ -73,6 +73,26 @@ class PipelineStartRequest(BaseModel):
     enable_attributes: bool = Field(default=True, description="Enable Stage-2 Homme/Femme/Enfant classifier")
     # Affiche ou masque le trapèze représentant le couloir de danger devant le véhicule
     show_danger_zone: bool = Field(default=True, description="Display trapezoidal ADAS danger zone overlay")
+    # Sommets normalisés [0..1] personnalisés pour la zone de danger de la vidéo sélectionnée
+    danger_zone_polygon: Optional[List[List[float]]] = Field(
+        default=None,
+        description="Optional normalized danger zone vertices [[x, y], ...]"
+    )
+
+
+class DangerZoneUpdateRequest(BaseModel):
+    """Requête de mise à jour en direct (ou sauvegarde par source) du polygone de zone de danger."""
+    source: Optional[str] = Field(default=None, description="Video source identifier (e.g. '0' or 'data/input/ouislane.mp4')")
+    polygon_normalized: Optional[List[List[float]]] = Field(
+        default=None,
+        description="Normalized vertices [[x, y], ...] in [0, 1]"
+    )
+    show_danger_zone: Optional[bool] = Field(default=None, description="Show/hide overlay live")
+
+
+class DangerZoneResetRequest(BaseModel):
+    """Requête de réinitialisation de la zone de danger pour une vidéo donnée."""
+    source: str = Field(default="0", description="Video source identifier")
 
 
 def create_app() -> FastAPI:
@@ -193,7 +213,8 @@ def create_app() -> FastAPI:
             night_mode=req.night_mode,
             loop_video=req.loop_video,
             enable_attributes=req.enable_attributes,
-            show_danger_zone=req.show_danger_zone
+            show_danger_zone=req.show_danger_zone,
+            danger_zone_polygon=req.danger_zone_polygon,
         )
         # Étape 3 : Met à jour l'état partagé si le pipeline a démarré avec succès
         if started:
@@ -211,6 +232,31 @@ def create_app() -> FastAPI:
     async def get_pipeline_status():
         """Retourne un instantané des métriques courantes (running, FPS, TTC minimal, risque, vitesse)."""
         return pipeline_service.get_status()
+
+    @app.get("/api/danger_zones")
+    async def get_danger_zones():
+        """Retourne la zone de danger par défaut et les zones personnalisées enregistrées par vidéo."""
+        return pipeline_service.get_danger_zones()
+
+    @app.post("/api/pipeline/danger_zone")
+    async def update_danger_zone(req: DangerZoneUpdateRequest):
+        """Met à jour la zone de danger en direct et la mémorise pour la vidéo sélectionnée."""
+        if req.polygon_normalized is not None:
+            if len(req.polygon_normalized) < 3 or any(len(pt) != 2 for pt in req.polygon_normalized):
+                return JSONResponse(
+                    status_code=422,
+                    content={"detail": "polygon_normalized must contain at least 3 [x, y] points."},
+                )
+        return pipeline_service.update_danger_zone(
+            polygon_normalized=req.polygon_normalized,
+            show_danger_zone=req.show_danger_zone,
+            source=req.source,
+        )
+
+    @app.post("/api/pipeline/danger_zone/reset")
+    async def reset_danger_zone(req: DangerZoneResetRequest):
+        """Réinitialise la zone de danger d'une source vidéo aux coordonnées par défaut."""
+        return pipeline_service.reset_danger_zone(req.source)
 
     # ─── 4. Endpoints de santé et de statut (utilisés pour la supervision/tests)
     @app.get("/status", response_model=StatusResponse)

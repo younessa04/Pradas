@@ -56,3 +56,45 @@ def test_api_pipeline_stop(client):
     data = response.json()
     assert data["success"] is True
 
+
+def test_api_danger_zones_update_and_reset(client, tmp_path, monkeypatch):
+    import api.pipeline_service as ps_mod
+
+    tmp_file = tmp_path / "danger_zones.json"
+    monkeypatch.setattr(ps_mod, "DANGER_ZONES_FILE", tmp_file)
+    monkeypatch.setattr(ps_mod.pipeline_service, "_danger_zones_by_source", {})
+
+    # 1. Default zones map
+    res_get = client.get("/api/danger_zones")
+    assert res_get.status_code == 200
+    body = res_get.json()
+    assert len(body["default"]) == 4
+
+    # 2. Save custom zone for a specific video source
+    custom_poly = [[0.3, 0.55], [0.7, 0.55], [0.9, 1.0], [0.1, 1.0]]
+    res_upd = client.post(
+        "/api/pipeline/danger_zone",
+        json={"source": "data/input/ouislane.mp4", "polygon_normalized": custom_poly},
+    )
+    assert res_upd.status_code == 200
+    upd_data = res_upd.json()
+    assert upd_data["success"] is True
+    assert upd_data["polygon_normalized"] == custom_poly
+    assert upd_data["danger_zone_range_m"]["far_m"] > upd_data["danger_zone_range_m"]["near_m"]
+    assert tmp_file.exists()
+
+    # 3. Reset restores default for that video
+    res_rst = client.post(
+        "/api/pipeline/danger_zone/reset",
+        json={"source": "data/input/ouislane.mp4"},
+    )
+    assert res_rst.status_code == 200
+    assert res_rst.json()["polygon_normalized"] == body["default"]
+
+    # 4. Invalid polygon (< 3 points) rejected with 422
+    res_bad = client.post(
+        "/api/pipeline/danger_zone",
+        json={"source": "0", "polygon_normalized": [[0.1, 0.1], [0.9, 0.9]]},
+    )
+    assert res_bad.status_code == 422
+

@@ -135,3 +135,54 @@ class TestIntentAnalyzer:
         assert d["confidence"] == 0.85
         assert d["torso_orientation"] == "facing_right"
         assert d["approaching_danger_zone"] is True
+
+    def test_update_danger_zone_polygon_recomputes_pixels(self, analyzer):
+        # Initially centered around x=320 (640x480); ped on far right (x=580) is outside
+        ped = TrackedPedestrian(
+            track_id=9,
+            bbox=[560, 300, 600, 420],
+            confidence=0.9
+        )
+        for f in range(3):
+            ped.history.centers.append((580.0, 360.0))
+            ped.history.timestamps.append(f * 0.1)
+
+        assert analyzer.analyze([ped])[9].in_danger_zone is False
+
+        # Move danger zone to right lane (with clamping check for >1.0)
+        px = analyzer.update_danger_zone_polygon([
+            (0.7, 0.5),
+            (1.2, 0.5),
+            (1.0, 1.0),
+            (0.7, 1.0),
+        ])
+        assert px[1] == (640, 240)
+        assert analyzer.analyze([ped])[9].in_danger_zone is True
+
+    def test_update_danger_zone_requires_three_vertices(self, analyzer):
+        with pytest.raises(ValueError):
+            analyzer.update_danger_zone_polygon([(0.1, 0.1), (0.9, 0.9)])
+
+    def test_danger_zone_range_meters_scales_with_depth(self, analyzer):
+        default_range = analyzer.danger_zone_range_meters
+        # Pulling top edge lower on screen (closer to vehicle) decreases far_m
+        analyzer.update_danger_zone_polygon([
+            (0.2, 0.60),
+            (0.8, 0.60),
+            (0.95, 1.0),
+            (0.05, 1.0),
+        ])
+        closer_range = analyzer.danger_zone_range_meters
+        assert closer_range["far_m"] < default_range["far_m"]
+        assert 4.0 <= closer_range["far_m"] <= 6.0
+
+        # Pushing top edge higher on screen (farther ahead) increases far_m
+        analyzer.update_danger_zone_polygon([
+            (0.2, 0.45),
+            (0.8, 0.45),
+            (0.95, 1.0),
+            (0.05, 1.0),
+        ])
+        farther_range = analyzer.danger_zone_range_meters
+        assert farther_range["far_m"] > default_range["far_m"]
+        assert farther_range["length_m"] > closer_range["length_m"]

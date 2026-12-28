@@ -424,8 +424,10 @@ class PedestrianRiskPipeline:
         # Étape 7 : Rendu graphique (boîtes, zone de danger, distance, TTC, flèche de mouvement, HUD)
         with self._perf_monitor.stage("visualization"):
             danger_zone_px = None
+            danger_zone_far_m = None
             if self._intent_analyzer:
                 danger_zone_px = self._intent_analyzer.danger_zone_pixels
+                danger_zone_far_m = self._intent_analyzer.danger_zone_range_meters.get("far_m")
 
             annotated = frame
             if self._visualizer:
@@ -439,6 +441,7 @@ class PedestrianRiskPipeline:
                     frame_index=self._frame_index,
                     device=self._device,
                     frame_time_ms=self._perf_monitor.frame_time_ms,
+                    danger_zone_far_m=danger_zone_far_m,
                 )
 
         # Étape 8 : Publication des alertes vers le callback (ex. WebSocket FastAPI)
@@ -563,6 +566,17 @@ class PedestrianRiskPipeline:
             logger.info("\n" + self._perf_monitor.get_summary())
 
         logger.info("Pipeline cleanup complete.")
+
+    # Met à jour dynamiquement la géométrie de la zone de danger (ex. depuis le cockpit Web).
+    def set_danger_zone_polygon(self, polygon_normalized) -> list:
+        """Update danger zone polygon coordinates [0, 1] on settings and active analyzer."""
+        from src.intent_analyzer import clamp_polygon_normalized
+
+        cleaned = clamp_polygon_normalized(polygon_normalized)
+        self.settings.danger_zone.polygon_normalized = cleaned
+        if self._intent_analyzer is not None:
+            return self._intent_analyzer.update_danger_zone_polygon(cleaned)
+        return []
 
     # Réinitialise pistes, historique de risque, cache TinyCLIP et compteur entre deux sessions.
     def reset(self) -> None:

@@ -81,7 +81,8 @@ class FrameVisualizer:
         fps: float = 0.0,
         frame_index: int = 0,
         device: str = "cpu",
-        frame_time_ms: float = 0.0
+        frame_time_ms: float = 0.0,
+        danger_zone_far_m: Optional[float] = None,
     ) -> np.ndarray:
         """
         Draw all annotations on a frame copy.
@@ -113,7 +114,7 @@ class FrameVisualizer:
 
         # Étape 1 : Dessine le trapèze semi-transparent de la zone de danger
         if self.show_danger_zone and danger_zone_px and len(danger_zone_px) >= 3:
-            self._draw_danger_zone(vis, danger_zone_px)
+            self._draw_danger_zone(vis, danger_zone_px, far_distance_m=danger_zone_far_m)
 
         # Étape 2 : Dessine uniquement les piétons présents sur l'image courante (évite les boîtes fantômes)
         current_peds = [p for p in tracked_pedestrians if p.last_seen_frame == frame_index]
@@ -128,17 +129,14 @@ class FrameVisualizer:
         if high_risks:
             self._draw_alert_banner(vis, len(high_risks))
 
-        # Étape 4 : Affiche le panneau d'information (FPS, numéro de frame, latence, compteurs)
-        self._draw_hud(vis, fps, frame_index, device, frame_time_ms,
-                       len(current_peds), len(high_risks))
-
         return vis
 
     # Dessine le couloir trapézoïdal semi-transparent et son badge 'ZONE DE DANGER'.
     def _draw_danger_zone(
         self,
         frame: np.ndarray,
-        polygon: List[Tuple[int, int]]
+        polygon: List[Tuple[int, int]],
+        far_distance_m: Optional[float] = None,
     ) -> None:
         """Draw semi-transparent danger zone polygon with crisp ADAS styling."""
         # Étape 1 : Convertit les sommets du polygone en tableau d'entiers OpenCV
@@ -153,10 +151,10 @@ class FrameVisualizer:
         # Étape 3 : Trace le contour lissé (anti-aliasing) du trapèze
         cv2.polylines(frame, [pts], True, DANGER_ZONE_COLOR, 2, cv2.LINE_AA)
 
-        # Étape 4 : Dessine le badge "ZONE DE DANGER" centré en haut du couloir
+        # Étape 4 : Dessine le badge "ZONE DE DANGER (~Xm)" centré en haut du couloir
         top_y = int(np.min(pts[:, 1]))
         centroid_x = int(np.mean(pts[:, 0]))
-        label = "ZONE DE DANGER"
+        label = f"ZONE DE DANGER (~{far_distance_m:.1f}m)" if far_distance_m is not None else "ZONE DE DANGER"
         (tw, th), _ = cv2.getTextSize(label, self._font, 0.55, 2)
         lx = max(6, centroid_x - tw // 2)
         ly = max(th + 10, top_y + th + 12)
@@ -323,7 +321,7 @@ class FrameVisualizer:
         cv2.rectangle(overlay, (0, 0), (w, banner_h), (0, 0, 200), -1)
         cv2.addWeighted(overlay, 0.7, frame, 0.3, 0, frame)
 
-        text = f"⚠ HIGH RISK — {count} pedestrian(s) in danger"
+        text = f"HIGH RISK - {count} pedestrian(s) in danger"
         cv2.putText(frame, text, (w // 2 - 200, 28),
                     self._font, 0.7, (255, 255, 255), 2)
 

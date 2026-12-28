@@ -88,6 +88,49 @@ class IntentResult:
         }
 
 
+def clamp_polygon_normalized(polygon: List[Tuple[float, float]]) -> List[Tuple[float, float]]:
+    """Valide (>= 3 sommets) et borne chaque sommet normalisé dans [0.0, 1.0]."""
+    if not polygon or len(polygon) < 3:
+        raise ValueError("Danger zone polygon must have at least 3 vertices.")
+    return [
+        (max(0.0, min(1.0, float(pt[0]))), max(0.0, min(1.0, float(pt[1]))))
+        for pt in polygon
+    ]
+
+
+def estimate_ground_distance_m(
+    y_norm: float,
+    camera_height_m: float = 1.35,
+    horizon_y_norm: float = 0.35,
+    focal_ratio: float = 0.9,
+) -> float:
+    """Estime la distance au sol (m) via le modèle sténopé inversé pour un y normalisé [0, 1]."""
+    y = max(0.0, min(1.0, float(y_norm)))
+    dy = y - horizon_y_norm
+    if dy >= 0.03:
+        dist = (camera_height_m * focal_ratio) / dy
+    else:
+        base = (camera_height_m * focal_ratio) / 0.03
+        dist = base + (0.03 - dy) * 25.0
+    return round(max(0.5, min(50.0, dist)), 1)
+
+
+def compute_danger_zone_metrics(polygon: List[Tuple[float, float]]) -> Dict[str, float]:
+    """Calcule la portée proche, la portée lointaine et la longueur du couloir en mètres."""
+    if not polygon or len(polygon) < 3:
+        return {"near_m": 0.0, "far_m": 0.0, "length_m": 0.0}
+    ys = sorted(max(0.0, min(1.0, float(pt[1]))) for pt in polygon)
+    y_top = (ys[0] + ys[1]) / 2.0
+    y_bottom = (ys[-2] + ys[-1]) / 2.0
+    far_m = estimate_ground_distance_m(y_top)
+    near_m = estimate_ground_distance_m(y_bottom)
+    return {
+        "near_m": near_m,
+        "far_m": far_m,
+        "length_m": round(max(0.0, far_m - near_m), 1),
+    }
+
+
 class PedestrianIntentAnalyzer:
     """
     Analyzes pedestrian movement patterns and estimates crossing intent.
@@ -147,11 +190,27 @@ class PedestrianIntentAnalyzer:
             self.frame_height = height
             self._update_danger_zone()
 
+    # Met à jour dynamiquement le polygone normalisé de la zone de danger et recalcule les pixels.
+    def update_danger_zone_polygon(
+        self, polygon_normalized: List[Tuple[float, float]]
+    ) -> List[Tuple[int, int]]:
+        """Update normalized danger zone vertices and recompute pixel coordinates."""
+        cleaned = clamp_polygon_normalized(polygon_normalized)
+        self.dz_config.polygon_normalized = cleaned
+        self._update_danger_zone()
+        return list(self._danger_zone_px)
+
     # Renvoie les sommets du couloir de danger en coordonnées pixels.
     @property
     def danger_zone_pixels(self) -> List[Tuple[int, int]]:
         """Danger zone polygon in pixel coordinates."""
         return self._danger_zone_px
+
+    # Renvoie la portée estimée en mètres (début, fin, longueur) du couloir actuel.
+    @property
+    def danger_zone_range_meters(self) -> Dict[str, float]:
+        """Estimated ground range metrics (near_m, far_m, length_m) of the danger zone."""
+        return compute_danger_zone_metrics(self.dz_config.polygon_normalized)
 
     # Analyse le mouvement et la position de tous les piétons suivis et nettoie le cache expiré.
     def analyze(
@@ -206,20 +265,22 @@ class PedestrianIntentAnalyzer:
             result.bbox_area_change_rate = (areas[-1] - areas[-3]) / 3.0
 
         # Étape 3 : Vérifie la position par rapport à la zone de danger (algorithme Ray-Casting)
-        if self.dz_config.enabled and len(self._danger_zone_px) >= 3:
+        danger_zone_px = list(self._danger_zone_px)
+        if self.dz_config.enabled and len(danger_zone_px) >= 3:
             center = ped.center
             center_float = (float(center[0]), float(center[1]))
+            poly_float = [(float(x), float(y)) for x, y in danger_zone_px]
 
             # Test d'appartenance au trapèze de danger
             result.in_danger_zone = point_in_polygon(
                 center_float,
-                [(float(x), float(y)) for x, y in self._danger_zone_px]
+                poly_float
             )
 
             # Distance minimale en pixels jusqu'au bord de la zone de danger
             result.distance_to_zone_px = distance_to_polygon_edge(
                 center_float,
-                [(float(x), float(y)) for x, y in self._danger_zone_px]
+                poly_float
             )
 
             # Considère le piéton "en approche" s'il est juste à l'extérieur dans la marge définie
@@ -331,6 +392,16 @@ class PedestrianIntentAnalyzer:
             result._state_history.append(result.state)
 
         return result
+
+    # Met à jour dynamiquement le polygone normalisé de la zone de danger et recalcule les pixels.
+    def update_danger_zone_polygon(
+        self, polygon_normalized: List[Tuple[float, float]]
+    ) -> List[Tuple[int, int]]:
+        """Update normalized danger zone vertices and recompute pixel coordinates."""
+        cleaned = clamp_polygon_normalized(polygon_normalized)
+        self.dz_config.polygon_normalized = cleaned
+        self._update_danger_zone()
+        return list(self._danger_zone_px)
 
     # Renvoie les sommets du couloir de danger en coordonnées pixels.
     @property
