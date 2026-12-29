@@ -248,7 +248,7 @@ class PedestrianRiskEngine:
         # Étape 3 : Estimation et score du Time-To-Collision (TTC)
         ttc_score = 0.0
         ttc_val, ttc_method, ttc_conf = self._estimate_ttc(
-            ped, relative_depth, metric_distance
+            ped, relative_depth, metric_distance, in_danger_zone=intent.in_danger_zone
         )
         assessment.ttc_seconds = ttc_val
         assessment.ttc_method = ttc_method
@@ -363,7 +363,8 @@ class PedestrianRiskEngine:
         self,
         ped: TrackedPedestrian,
         relative_depth: Optional[float],
-        metric_distance: Optional[float]
+        metric_distance: Optional[float],
+        in_danger_zone: bool = False,
     ) -> Tuple[Optional[float], TTCMethod, float]:
         """
         Estimate Time-to-Collision using available methods.
@@ -372,22 +373,32 @@ class PedestrianRiskEngine:
             (ttc_seconds, method, confidence)
             ttc_seconds is None if TTC cannot be reliably estimated.
         """
+        best: Tuple[Optional[float], TTCMethod, float] = (None, TTCMethod.UNAVAILABLE, 0.0)
+
         # Priorité 1 : Méthode C — TTC métrique calibré (si disponible)
         metric_ttc = self._ttc_calibrated_metric(ped, metric_distance)
         if metric_ttc is not None:
-            return metric_ttc
+            best = metric_ttc
+        else:
+            # Priorité 2 : Méthode A — TTC par vitesse d'agrandissement de la boîte englobante
+            bbox_ttc = self._ttc_bbox_expansion(ped)
+            if bbox_ttc is not None:
+                best = bbox_ttc
+            else:
+                # Priorité 3 : Méthode B — TTC approximatif via tendance de profondeur MiDaS
+                depth_ttc = self._ttc_depth_trend(ped, relative_depth)
+                if depth_ttc is not None:
+                    best = depth_ttc
 
-        # Priorité 2 : Méthode A — TTC par vitesse d'agrandissement de la boîte englobante
-        bbox_ttc = self._ttc_bbox_expansion(ped)
-        if bbox_ttc is not None:
-            return bbox_ttc
+        # Repli de sécurité ADAS : si le piéton est DANS la zone de danger ou très proche (< 2.5 m),
+        # on ne doit jamais afficher TTC=None/SAFE même s'il ne grossit plus en pixels (immobile/traversée).
+        # Estimation prudente avec vitesse d'approche urbaine nominale v_ref = 3.5 m/s (~12.6 km/h).
+        if metric_distance is not None and metric_distance > 0 and (in_danger_zone or metric_distance < 2.5):
+            prox_ttc = max(0.2, min(10.0, float(metric_distance) / 3.5))
+            if best[0] is None or prox_ttc < best[0]:
+                return (prox_ttc, TTCMethod.BBOX_EXPANSION, 0.55)
 
-        # Priorité 3 : Méthode B — TTC approximatif via tendance de profondeur MiDaS
-        depth_ttc = self._ttc_depth_trend(ped, relative_depth)
-        if depth_ttc is not None:
-            return depth_ttc
-
-        return (None, TTCMethod.UNAVAILABLE, 0.0)
+        return best
 
     # Méthode C (prioritaire) : TTC via distance métrique calibrée et vitesse d'approche.
     def _ttc_calibrated_metric(

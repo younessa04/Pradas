@@ -98,3 +98,18 @@ def test_api_danger_zones_update_and_reset(client, tmp_path, monkeypatch):
     )
     assert res_bad.status_code == 422
 
+
+def test_ensure_widescreen_webcam_crops_4_3_to_16_9():
+    import numpy as np
+    from api.pipeline_service import PipelineService
+
+    # 4:3 webcam frame (640x480) -> cropped vertically to 640x360 (16:9)
+    frame_43 = np.zeros((480, 640, 3), dtype=np.uint8)
+    cropped = PipelineService._ensure_widescreen_webcam(frame_43)
+    assert cropped.shape == (360, 640, 3)
+
+    # Already 16:9 (1280x720) -> left untouched
+    frame_169 = np.zeros((720, 1280, 3), dtype=np.uint8)
+    unchanged = PipelineService._ensure_widescreen_webcam(frame_169)
+    assert unchanged.shape == (720, 1280, 3)
+

@@ -1415,11 +1415,19 @@
             document.getElementById('activePedCountBadge').textContent = data.active_pedestrians_count;
             document.getElementById('statFrameIdx').textContent = '#' + data.frame_index;
 
-            // TTC Display
+            // TTC Display (cohérent avec le niveau de risque global)
             const ttcEl = document.getElementById('ttcValue');
             if (data.lowest_ttc !== null && data.lowest_ttc !== undefined) {
                 ttcEl.textContent = data.lowest_ttc.toFixed(1) + 's';
-                ttcEl.className = 'ttc-val ' + (data.lowest_ttc < 2.5 ? 'alert' : data.lowest_ttc < 5.0 ? 'warn' : '');
+                const isCritical = data.lowest_ttc < 2.5 || data.highest_risk === 'HIGH';
+                const isWarn = !isCritical && (data.lowest_ttc < 5.0 || data.highest_risk === 'MEDIUM');
+                ttcEl.className = 'ttc-val ' + (isCritical ? 'alert' : isWarn ? 'warn' : '');
+            } else if (data.highest_risk === 'HIGH') {
+                ttcEl.textContent = 'DANGER';
+                ttcEl.className = 'ttc-val alert';
+            } else if (data.highest_risk === 'MEDIUM') {
+                ttcEl.textContent = 'VIGILANCE';
+                ttcEl.className = 'ttc-val warn';
             } else {
                 ttcEl.textContent = 'SAFE';
                 ttcEl.className = 'ttc-val';

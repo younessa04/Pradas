@@ -214,6 +214,26 @@ class TestTTCEstimation:
         ttc = assessments[0].ttc_seconds
         assert ttc is None or ttc > 0
 
+    def test_proximity_ttc_fallback_in_danger_zone_and_close_range(self, risk_engine):
+        # Stationary pedestrian inside danger zone at 1.9m (no bbox growth history)
+        ped_in_zone = _make_tracked_ped(track_id=10)
+        intent_in_zone = _make_intent(track_id=10, in_danger_zone=True, state=IntentState.STATIONARY)
+        res_in_zone = risk_engine.assess(
+            [ped_in_zone], {10: intent_in_zone}, {10: 0.9}, {10: 1.9}, 50
+        )
+        assert res_in_zone[0].ttc_seconds is not None
+        assert 0.0 < res_in_zone[0].ttc_seconds < 2.0
+        assert res_in_zone[0].ttc_seconds == pytest.approx(1.9 / 3.5, abs=0.05)
+
+        # Very close pedestrian at 1.5m outside danger zone
+        ped_close = _make_tracked_ped(track_id=11)
+        intent_close = _make_intent(track_id=11, in_danger_zone=False, state=IntentState.STATIONARY)
+        res_close = risk_engine.assess(
+            [ped_close], {11: intent_close}, {11: 0.9}, {11: 1.5}, 50
+        )
+        assert res_close[0].ttc_seconds is not None
+        assert 0.0 < res_close[0].ttc_seconds < 1.0
+
 
 class TestHysteresis:
     """Tests for risk level hysteresis."""

@@ -438,12 +438,17 @@ class PipelineService:
 
             # Étape 2 : Ouverture du flux vidéo.
             # Si 'source' est uniquement composée de chiffres (ex. '0'), il s'agit d'une webcam.
-            # On privilégie CAP_DSHOW sous Windows pour une ouverture rapide et stable, avec repli standard.
+            # On privilégie CAP_DSHOW sous Windows pour une ouverture rapide et stable, avec repli standard,
+            # et on demande le format large 16:9 (1280x720) comme pour les vidéos MP4.
             video_src = int(source) if source.isdigit() else source
-            if isinstance(video_src, int):
+            is_webcam = isinstance(video_src, int)
+            if is_webcam:
                 cap = cv2.VideoCapture(video_src, cv2.CAP_DSHOW)
                 if not cap.isOpened():
                     cap = cv2.VideoCapture(video_src)
+                if cap.isOpened():
+                    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+                    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
             else:
                 cap = cv2.VideoCapture(video_src)
 
@@ -483,6 +488,10 @@ class PipelineService:
                 if frame_skip > 1 and (frame_idx % frame_skip) != 0:
                     continue
 
+                # Si la webcam reste en 4:3 (ex. 640x480), recadrage centré en 16:9 pour éviter les bandes noires latérales
+                if is_webcam:
+                    frame = self._ensure_widescreen_webcam(frame)
+
                 # Étape 5 : Estimation rapide du mouvement visuel de la scène (flux optique simplifié).
                 # On compare deux miniatures 160x90 en niveaux de gris pour animer la vitesse simulée
                 # uniquement lorsque la caméra ou la scène est réellement en mouvement.
@@ -509,10 +518,16 @@ class PipelineService:
 
                 # Étape 8 : Agrégation du danger global sur la scène (pire niveau de risque et TTC le plus court).
                 highest_risk = "NONE"
-                lowest_ttc = None
+                threat_ttc = None
+                fallback_ttc = None
 
                 for a in current_assessments:
                     level = a.risk_level.value if hasattr(a.risk_level, 'value') else str(a.risk_level)
+                    dz_status = (
+                        a.danger_zone_status.value
+                        if hasattr(a.danger_zone_status, 'value')
+                        else str(a.danger_zone_status)
+                    )
                     if level == "HIGH":
                         highest_risk = "HIGH"
                     elif level == "MEDIUM" and highest_risk != "HIGH":
@@ -521,8 +536,14 @@ class PipelineService:
                         highest_risk = "LOW"
 
                     if a.ttc_seconds is not None and a.ttc_seconds > 0:
-                        if lowest_ttc is None or a.ttc_seconds < lowest_ttc:
-                            lowest_ttc = a.ttc_seconds
+                        if level in ("HIGH", "MEDIUM") or dz_status in ("INSIDE", "APPROACHING"):
+                            if threat_ttc is None or a.ttc_seconds < threat_ttc:
+                                threat_ttc = a.ttc_seconds
+                        elif a.ttc_seconds <= 10.0:
+                            if fallback_ttc is None or a.ttc_seconds < fallback_ttc:
+                                fallback_ttc = a.ttc_seconds
+
+                lowest_ttc = threat_ttc if threat_ttc is not None else fallback_ttc
 
                 # Étape 9 : Simulation de la dynamique véhicule (vitesse adaptative 0 -> 60 km/h et décision AEB).
                 # - Danger critique (HIGH ou TTC < 2.5 s) : freinage d'urgence AEB (-10 km/h par trame).
@@ -544,13 +565,13 @@ class PipelineService:
                         base_speed = max(0.0, base_speed - 1.5)
 
                 # Étape 10 : Compression JPEG de la trame annotée pour le streaming MJPEG (/video_feed).
-                # On plafonne la largeur à 1280 px et la qualité JPEG à 78 pour garder un flux fluide sur le web.
+                # On normalise la largeur à 1280 px (évite une image webcam réduite ou trop lourde) à qualité JPEG 78.
                 if annotated is not None:
                     h, w = annotated.shape[:2]
                     stream_frame = annotated
-                    if w > 1280:
+                    if w > 1280 or (is_webcam and w < 1280):
                         scale = 1280 / w
-                        stream_frame = cv2.resize(annotated, (1280, int(h * scale)))
+                        stream_frame = cv2.resize(annotated, (1280, int(round(h * scale))))
 
                     _, buf = cv2.imencode(".jpg", stream_frame, [cv2.IMWRITE_JPEG_QUALITY, 78])
                     jpeg_bytes = buf.tobytes()
@@ -623,6 +644,19 @@ class PipelineService:
                 self._is_running = False
                 self._highest_risk = "NONE"
                 self._lowest_ttc = None
+
+    @staticmethod
+    def _ensure_widescreen_webcam(frame: np.ndarray) -> np.ndarray:
+        """Recadre verticalement au centre en 16:9 si la webcam délivre du 4:3 (sans étirement)."""
+        if frame is None or frame.size == 0:
+            return frame
+        h, w = frame.shape[:2]
+        if h > 0 and (w / float(h)) < 1.65:
+            target_h = int(round(w * 9.0 / 16.0))
+            if 0 < target_h < h:
+                y0 = (h - target_h) // 2
+                return frame[y0:y0 + target_h, :]
+        return frame
 
     def _create_standby_frame(self) -> bytes:
         """
